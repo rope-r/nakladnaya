@@ -108,7 +108,7 @@ async function applyExcel(){
   const result=E.materialize(plan,uid,new Date().toISOString()),beforeWarehouse=warehouse,beforeMovements=movements;
   warehouse=result.warehouse;movements=[...result.movements.reverse(),...movements];
   if(!persistCoreState()){warehouse=beforeWarehouse;movements=beforeMovements;throw Error('Не удалось сохранить импорт. Все изменения отменены.');}
-  const c=plan.counts;model=null;review=null;exportFile=null;$('excelPreview').replaceChildren();renderWarehouse();renderWarehouseAnalytics();renderMovements();render();
+  const c=plan.counts;model=null;review=null;exportFile=null;$('excelPreview').replaceChildren();renderActiveWarehouseTab();render();
   status(`Готово. Добавлено товаров: ${c.added}, обновлено: ${c.updated}. Копия до импорта доступна кнопкой ниже.`);toast('Склад обновлён из Excel');
  }catch(e){if(e.name!=='AbortError')status(e.message)}finally{if(window.jaanExcelWriting===lock){window.jaanExcelWriting=null;if(cloudDirty&&cloudReady)setTimeout(()=>cloudPushLocal(false),0)}if(t===token){busy=false;controls()}}
 }
