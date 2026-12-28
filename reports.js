@@ -1,0 +1,207 @@
+// Cost basis belongs to the sale. Never substitute today's cost for an old invoice.
+(() => {
+  'use strict';
+  const $=id=>document.getElementById(id),esc=escapeHtml;
+  const panel=document.createElement('div');
+  panel.className='modal';panel.id='reportsModal';panel.setAttribute('aria-hidden','true');
+  panel.innerHTML=`<div class="sheet">
+    <div class="sheet-head"><div class="sheet-title">Аналитика</div><button class="close">Закрыть</button></div>
+    <div class="j-tabs" id="reportPeriod"><button data-period="day">Сегодня</button><button data-period="week">7 дней</button><button data-period="month">Месяц</button><button data-period="all">Всё</button></div>
+    <div id="reportBody"></div>
+    <div class="j-pair"><button class="secondary" id="reportPDF">Отчёт PDF</button><button class="primary" id="addExpense">＋ Расход</button></div>
+    <div id="expenseList"></div><div id="reportStock"></div></div>`;
+  document.body.append(panel);
+  const expense=document.createElement('dialog');
+  expense.className='j-dialog';
+  expense.innerHTML=`<div class="j-heading"><h2>Записать расход</h2><button class="j-close">Отмена</button></div>
+    <form class="j-pad"><label>Назначение<input required id="expenseName" maxlength="120" placeholder="Например, аренда"></label>
+    <div class="j-pair"><label>Сумма, BYN<input required id="expenseValue" inputmode="decimal" placeholder="0,00"></label><label>Дата<input type="date" required id="expenseDate"></label></div>
+    <button class="primary">Сохранить</button></form>`;
+  document.body.append(expense);
+  $('stockNote').parentElement.insertAdjacentHTML('beforebegin',`<details id="receiptCosts"><summary>Себестоимость партии</summary>
+    <div class="receipt-fields"><label>Цена за штуку<input inputmode="decimal" id="receiptPrice"></label>
+    <label>Валюта<select id="receiptCurrency"><option>RUB</option><option>BYN</option><option>USD</option></select></label>
+    <label>BYN за 1 ед.<input id="receiptRate" inputmode="decimal"></label>
+    <label>Доставка, BYN<input id="receiptFreight" inputmode="decimal" placeholder="0"></label></div>
+    <p class="j-help">Укажите цену и курс этой поставки. Стоимость доставки распределится по всем принятым единицам. Без данных сохранится прежняя себестоимость.</p></details>`);
+  let period='month';
+  function rate(){
+    try{return parseNum(JSON.parse(localStorage.getItem(PRICE_HINT_KEY)||'{}').rate)||0}catch{return 0}
+  }
+  $('receiptCurrency').onchange=()=>{
+    const c=$('receiptCurrency').value;
+    $('receiptRate').disabled=c==='BYN';
+    $('receiptRate').value=c==='BYN'?'1':c==='RUB'?(rate()||''):'';
+  };
+  function resetReceipt(p){
+    $('receiptCosts').open=false;
+    $('receiptPrice').value='';$('receiptPrice').placeholder=p.purchasePrice||'0';
+    $('receiptCurrency').value=p.purchaseCurrency;
+    $('receiptCurrency').onchange();$('receiptFreight').value='';
+  }
+  function cost(p){
+    if(!p)return null;
+    if(p.unitCostBYN>0)return p.unitCostBYN;
+    if(p.purchasePrice>0&&p.purchaseCurrency==='BYN')return p.purchasePrice;
+    return null;
+  }
+  function receive(p,ops){
+    if(!$('receiptPrice').value.trim()&&!$('receiptFreight').value.trim())return true;
+    const purchase=parseStrictNumber($('receiptPrice').value),exchange=parseStrictNumber($('receiptRate').value),freight=parseStrictNumber($('receiptFreight').value||'0');
+    if(!(purchase>0)||!(exchange>0)||freight===null||freight<0){alert('Проверьте цену, курс и доставку в себестоимости партии.');return false}
+    const current=productTotal(p),prev=cost(p),added=ops.reduce((a,x)=>a+x.n,0);
+    if(current&&!prev&&!confirm('У прежнего остатка нет себестоимости в BYN. Оценить его по цене новой партии без доставки?'))return false;
+    const next=((prev||purchase*exchange)*current+purchase*exchange*added+freight)/(current+added);
+    if(!Number.isFinite(next)||!Number.isSafeInteger(cents(next))){alert('Слишком большая сумма.');return false}
+    p.unitCostBYN=next;
+    p.lastReceipt={date:localDay(new Date()),purchase,currency:$('receiptCurrency').value,exchange,freight,added};
+    return true;
+  }
+  function snapshot(inv,source){
+    const previous=new Map();
+    if(source)for(const [i,line] of source.items.entries()){
+      if(line.productId)previous.set(line.productId,source.costs?.[i]??null);
+    }
+    return inv.items.map(line=>{
+      if(previous.has(line.productId))return previous.get(line.productId);
+      const p=productById(line.productId);
+      if(!p)return null;
+      const unit=cost(p);
+      if(unit)return {unit,category:p.category};
+      const exchange=rate();
+      return p.purchaseCurrency==='RUB'&&p.purchasePrice>0&&exchange>0?{unit:p.purchasePrice*exchange,exchange,estimated:true,category:p.category}:null;
+    });
+  }
+  function summary(){
+    const now=new Date(),today=localDay(now),from=new Date(now);
+    if(period==='week')from.setDate(from.getDate()-6);
+    if(period==='month')from.setDate(1);
+    const start=period==='all'?'':localDay(from);
+    const includes=day=>day&&day>=start&&day<=today;
+    let sales=0,count=0,base=0,unknown=0,estimated=0,units=0;
+    const groups=new Map(),clients=new Map(),products=new Map();
+    function add(map,key,amount){map.set(key,(map.get(key)||0)+amount)}
+    for(const inv of history){
+      const date=invDate(inv);
+      if(!date||!includes(localDay(date)))continue;
+      const amount=cents(invoiceAmount(inv)),gross=totalOf(inv.items);
+      sales+=amount;count++;
+      add(clients,inv.customer||'Без имени',amount);
+      let allocated=0;
+      if(!inv.items.length&&amount)unknown++;
+      inv.items.forEach((line,i)=>{
+        const qty=parseNum(line.qty),entry=inv.costs?.[i],unit=entry?.unit;
+        units+=qty;
+        const revenue=i===inv.items.length-1?amount-allocated:(gross?Math.round(amount*qty*parseNum(line.price)/gross):0);
+        allocated+=revenue;
+        add(groups,entry?.category||'Без категории',revenue);
+        if(!Number.isFinite(unit)||unit<=0){unknown++;return}
+        if(entry.estimated)estimated++;
+        const value=cents(unit*qty);
+        base+=value;
+        add(products,line.name,revenue-value);
+      });
+    }
+    const expenses=readExpenses().filter(x=>includes(x.date)),spent=expenses.reduce((sum,x)=>sum+x.amount,0);
+    const outstanding=debtorRows().reduce((n,r)=>n+cents(r.balance),0);
+    const fmt=n=>money(n/100);
+    const known=n=>unknown?'—':(estimated?'≈ ':'')+fmt(n);
+    const metrics=[
+      ['Себестоимость',known(base)],['Валовая прибыль',known(sales-base)],
+      ['Расходы',fmt(spent)],['После расходов',known(sales-base-spent)],
+      ['Маржа',!unknown&&sales>0?(estimated?'≈ ':'')+formatHintNumber(100*(sales-base)/sales,1)+' %':'—'],
+      ['Средний чек',fmt(count?sales/count:0)],['Долги на сегодня',fmt(outstanding)],['Продано, шт.',units.toLocaleString('ru-RU')]
+    ];
+    const note=unknown?`Без себестоимости: ${unknown} строк. Прибыль и маржа за период не рассчитаны.`:
+      estimated?'Прибыль оценочная. Для части закупок использован сохранённый курс на дату расчёта.':'Выручка учитывает скидки и продажи в долг. Оплата долгов не считается повторной продажей.';
+    return {start,today,metrics,expenses,sales,count,note,groups,clients,products};
+  }
+  function rank(title,map){
+    const rows=[...map].sort((a,b)=>b[1]-a[1]).slice(0,5);
+    if(!rows.length)return '';
+    return `<div class="report-box"><h3>${title}</h3>${rows.map(([name,n])=>`<div class="j-between"><span>${esc(name)}</span><b>${money(n/100)}</b></div>${n>0?`<meter min="0" max="${rows[0][1]}" value="${n}"></meter>`:''}`).join('')}</div>`;
+  }
+  function inventory(){
+    let frozen=0,missing=0;
+    const sold=new Map(),last=new Map();
+    const since=new Date();since.setDate(since.getDate()-29);
+    const start=localDay(since);
+    for(const inv of history){
+      const day=invDate(inv);
+      if(!day)continue;
+      for(const line of inv.items||[]){
+        if(!line.productId)continue;
+        if(!last.has(line.productId)||day>last.get(line.productId))last.set(line.productId,day);
+        if(localDay(day)>=start)sold.set(line.productId,(sold.get(line.productId)||0)+parseNum(line.qty));
+      }
+    }
+    const slow=[],supply=[];
+    for(const p of warehouse){
+      const qty=productTotal(p),value=cost(p);
+      if(!qty)continue;
+      if(value)frozen+=cents(value*qty);else missing++;
+      const date=last.get(p.id)||new Date(p.createdAt);
+      const age=Math.floor((Date.now()-date)/86400000);
+      if(age>=30)slow.push({p,n:age});
+      if(sold.get(p.id))supply.push({p,n:Math.floor(qty*30/sold.get(p.id))});
+    }
+    const rows=arr=>arr.slice(0,8).map(({p,n})=>`<div class="j-between"><span>${esc(p.name)} · ${esc(p.sku)}</span><b>${n} дн.</b></div>`).join('')||'<p class="j-help">Нет данных</p>';
+    $('reportStock').innerHTML=`<div class="report-box"><h3>Остатки по себестоимости</h3><b>${money(frozen/100)} BYN</b><p class="j-help">На сегодня · без стоимости ещё ${missing} товаров</p></div>
+      <div class="report-box"><h3>На сколько хватит товара</h3><p class="j-help">По продажам за 30 дней</p>${rows(supply.sort((a,b)=>a.n-b.n))}</div>
+      <div class="report-box"><h3>Без продаж от 30 дней</h3>${rows(slow.sort((a,b)=>b.n-a.n))}</div>`;
+  }
+  function renderReport(){
+    const s=summary();
+    for(const b of $('reportPeriod').children)b.classList.toggle('active',b.dataset.period===period);
+    $('reportBody').innerHTML=`<div class="report-hero"><small>Выручка · BYN</small><strong>${money(s.sales/100)}</strong>${s.count} ${pluralInvoice(s.count)}</div>
+      <div class="report-grid">${s.metrics.map(([label,value])=>`<div><span class="j-help">${label}</span><b>${value}</b></div>`).join('')}</div>
+      <p class="j-help" style="margin-top:10px">${s.note}</p>
+      ${rank('Выручка по категориям',s.groups)}${rank('Клиенты по выручке',s.clients)}${rank('Прибыль товаров с известной стоимостью',s.products)}`;
+    $('expenseList').innerHTML=s.expenses.map(x=>`<div class="j-between report-box"><span>${esc(x.date)} · ${esc(x.name)}</span><b>${money(x.amount/100)}</b><button class="j-link" data-expense="${esc(x.id)}" aria-label="Удалить расход">×</button></div>`).join('');
+    inventory();
+  }
+  async function pdfReport(){
+    const s=summary();
+    $('reportPDF').disabled=true;
+    try{
+      const {lib,fontkit,regular}=await JaanCataloguePdf.prepare(),pdf=await lib.PDFDocument.create();
+      pdf.registerFontkit(fontkit);
+      const font=await pdf.embedFont(regular,{subset:true}),page=pdf.addPage([595.28,841.89]);
+      const text=(line,y,size=13,x=42)=>page.drawText(line,{font,size,x,y,maxWidth:510,lineHeight:19});
+      text('JAAN   /   Отчёт о продажах',770,23);
+      text((s.start||'Все даты')+' — '+s.today+'   ·   BYN',730);
+      [['Выручка',money(s.sales/100)],['Накладных',String(s.count)],...s.metrics].forEach(([name,value],i)=>{text(name,675-i*38);text(String(value),675-i*38,13,340)});
+      text(s.note,240,12);
+      JaanUI.download(new File([await pdf.save()],'JAAN-report-'+s.today+'.pdf',{type:'application/pdf'}));
+    }catch(e){alert('Не удалось создать отчёт. '+e.message)}
+    finally{$('reportPDF').disabled=false}
+  }
+  function open(){
+    renderReport();panel.classList.add('show');panel.setAttribute('aria-hidden','false');panel.firstElementChild.scrollTop=0;
+  }
+  function close(){panel.classList.remove('show');panel.setAttribute('aria-hidden','true')}
+  panel.querySelector('.close').onclick=close;
+  panel.onclick=e=>{if(e.target===panel)close()};
+  $('reportPeriod').onclick=e=>{if(e.target.dataset.period){period=e.target.dataset.period;renderReport()}};
+  $('reportPDF').onclick=pdfReport;
+  $('addExpense').onclick=()=>{
+    expense.querySelector('form').reset();
+    $('expenseDate').value=$('expenseDate').max=localDay(new Date());expense.showModal();
+  };
+  expense.querySelector('.j-close').onclick=()=>expense.close();
+  function write(rows){
+    try{replaceExpenses(rows);queueCloudSync();renderReport();return true}
+    catch(e){alert('Проверьте сохранение расхода. '+e.message);return false}
+  }
+  expense.querySelector('form').onsubmit=e=>{
+    e.preventDefault();
+    const name=$('expenseName').value.trim(),date=$('expenseDate').value,value=parseStrictNumber($('expenseValue').value);
+    if(!name||!value||value<=0||Math.abs(cents(value)-value*100)>1e-6||date>localDay(new Date()))return alert('Проверьте название, дату и сумму до копеек.');
+    if(write([{id:uid(),date,name,amount:cents(value)},...readExpenses()]))expense.close();
+  };
+  $('expenseList').onclick=e=>{
+    const id=e.target.dataset.expense;
+    if(id&&confirm('Удалить расход из отчётов?'))write(readExpenses().filter(x=>x.id!==id));
+  };
+  window.JaanReports={open,close,renderReport,summary,snapshot,resetReceipt,receive};
+})();

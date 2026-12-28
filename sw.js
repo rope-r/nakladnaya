@@ -1,8 +1,8 @@
-const CACHE_PREFIX='jaan-v12-1-4-';
+const CACHE_PREFIX='jaan-v13-0-0-';
 const scope=new URL(self.registration.scope);
 const scopeKey=encodeURIComponent(scope.pathname);
 const CACHE=CACHE_PREFIX+scopeKey;
-const ASSETS=['./viewport.js','./vault-cloud.js','./app-display.js','./','./app.html','./app-gate.js','./app-security.js','./vault-crypto.js','./vault-store.js','./vault-shell.js','./vault.css?v=12.1.4','./icon-ios27-180.png','./icon-ios27-192.png','./icon-ios27-512.png','./index.html','./manifest.webmanifest','./icon.svg','./catalog-pdf.js','./warehouse-excel.js','./warehouse-excel-worker.js','./warehouse-excel-ui.js','./vendor/xlsx.mini.min.js','./vendor/pdf-lib.min.js','./vendor/fontkit.umd.min.js','./fonts/LiberationSans-Regular.ttf','./fonts/LiberationSans-Bold.ttf'];
+const ASSETS=['./mobile.css','./workspace.js','./labels.js','./scan.js','./reports.js','./vendor/zxing-browser.min.js','./vendor/JsBarcode.code128.min.js','./viewport.js','./vault-cloud.js','./app-display.js','./','./app.html','./app-gate.js','./app-security.js','./vault-crypto.js','./vault-store.js','./vault-shell.js','./vault.css?v=13.0.0','./icon-ios27-180.png','./icon-ios27-192.png','./icon-ios27-512.png','./index.html','./manifest.webmanifest','./icon.svg','./catalog-pdf.js','./warehouse-excel.js','./warehouse-excel-worker.js','./warehouse-excel-ui.js','./vendor/xlsx.mini.min.js','./vendor/pdf-lib.min.js','./vendor/fontkit.umd.min.js','./fonts/LiberationSans-Regular.ttf','./fonts/LiberationSans-Bold.ttf'];
 const urls=new Set(ASSETS.map(asset=>new URL(asset,scope).href));
 
 self.addEventListener('install',event=>{

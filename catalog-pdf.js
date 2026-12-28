@@ -1,7 +1,7 @@
 /* JAAN Print: local vector PDF from the existing A4 layout. No remote service. */
 (function(){
   'use strict';
-  let assetsPromise=null;
+  let canvasPromise=null,assetsPromise=null;
   const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
   const cancelled=signal=>{if(signal?.aborted)throw new DOMException('Отменено','AbortError')};
   function script(src,globalName){
@@ -12,14 +12,21 @@
     });
   }
   async function bytes(src){const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),15000);try{const response=await fetch(src,{signal:ac.signal});if(!response.ok)throw Error('Не найден '+src+'. Загрузите папку fonts на GitHub.');return new Uint8Array(await response.arrayBuffer())}finally{clearTimeout(timer)}}
-  function prepare(){
-    if(!assetsPromise)assetsPromise=Promise.all([script('vendor/pdf-lib.min.js','PDFLib'),script('vendor/fontkit.umd.min.js','fontkit'),bytes('fonts/LiberationSans-Regular.ttf'),bytes('fonts/LiberationSans-Bold.ttf')]).then(async([lib,fontkit,regular,bold])=>{
+  // Raster labels only need the browser's fonts and pdf-lib. Load fontkit
+  // when a catalogue or report needs to embed selectable text in a PDF.
+  function prepareCanvas(){
+    if(!canvasPromise)canvasPromise=Promise.all([script('vendor/pdf-lib.min.js','PDFLib'),bytes('fonts/LiberationSans-Regular.ttf'),bytes('fonts/LiberationSans-Bold.ttf')]).then(async([lib,regular,bold])=>{
       if(typeof FontFace==='function'){
         const faces=[new FontFace('JAAN-Catalog',regular,{weight:'400'}),new FontFace('JAAN-Catalog',bold,{weight:'700'})];
         await Promise.all(faces.map(face=>face.load().then(loaded=>document.fonts.add(loaded))));
       }
-      return {lib,fontkit,regular,bold};
-    }).catch(error=>{assetsPromise=null;throw error});
+      return {lib,regular,bold};
+    }).catch(error=>{canvasPromise=null;throw error});
+    return canvasPromise;
+  }
+  function prepare(){
+    if(!assetsPromise)assetsPromise=Promise.all([prepareCanvas(),script('vendor/fontkit.umd.min.js','fontkit')])
+      .then(([assets,fontkit])=>({...assets,fontkit})).catch(error=>{assetsPromise=null;throw error});
     return assetsPromise;
   }
   const color=value=>{const n=String(value).match(/[\d.]+/g);return n&&n.length>=3?n.slice(0,3).map(x=>Number(x)/255):[0,0,0]};
@@ -64,5 +71,5 @@
     const date=new Date(),pad=n=>String(n).padStart(2,'0'),name='JAAN_catalog_'+date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+'_'+pad(date.getHours())+'-'+pad(date.getMinutes())+'-'+pad(date.getSeconds())+'.pdf';
     return {bytes:data,base64:base64(data),file:new File([data],name,{type:'application/pdf'}),pageCount:pages.length};
   }
-  window.JaanCataloguePdf={prepare,create,pageFits};
+  window.JaanCataloguePdf={prepare,prepareCanvas,create,pageFits};
 })();

@@ -97,7 +97,7 @@ async function applyExcel(){
   // Hydration may fill photo bytes without changing the persisted business state.
   // Merge again so the committed products keep those newly loaded photographs.
   plan=E.plan(model,warehouse,{stocks:$('excelStocks').checked});
-  const backup={format:'jaan-backup-v1',createdAt:new Date().toISOString(),version:APP_VERSION+'-before-excel',warehouse:JSON.parse(JSON.stringify(warehouse.map(p=>({...p,photo:''})))),movements:JSON.parse(JSON.stringify(movements)),history:JSON.parse(JSON.stringify(history)),customers:JSON.parse(JSON.stringify(customers.map(c=>({...c,photo:''}))))};
+  const backup={expenses:readExpenses(),format:'jaan-backup-v1',createdAt:new Date().toISOString(),version:APP_VERSION+'-before-excel',warehouse:JSON.parse(JSON.stringify(warehouse.map(p=>({...p,photo:''})))),movements:JSON.parse(JSON.stringify(movements)),history:JSON.parse(JSON.stringify(history)),customers:JSON.parse(JSON.stringify(customers.map(c=>({...c,photo:''}))))};
   // Excel never changes images. Keep only business data in the durable snapshot:
   // otherwise a later AI replacement would leave an archived original here.
   // A downloaded JSON receives the photographs currently held by the app.

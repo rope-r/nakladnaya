@@ -58,6 +58,7 @@ function plan(model,warehouse,options={}){
   for(const [key,label,type] of FIELDS){
    try{const raw=row.values?.[key];if(!isNew&&typeof raw==='string'&&typeof b[key]==='string'&&raw.trim()===b[key])continue;const parsed=parse(raw,type,isNew);if(parsed.skip||(isNew&&key==='minStock'&&String(raw??'').trim()===''))continue;
     const wanted=key==='category'?(parsed.value||'Без категории'):parsed.value;if(!isNew){if(same(wanted,b[key]))continue;const current=value(l,key,type);if(!same(current,b[key])&&!same(current,wanted)){err('Товары',row.row,`${label}: значение изменилось в приложении после выгрузки.`);continue}if(same(current,wanted))continue;change(p,label,current,wanted)}
+    if(key==='purchasePrice'||key==='purchaseCurrency')delete p.unitCostBYN;
     p[key]=wanted;
    }catch(e){err('Товары',row.row,`${label}: ${e.message}.`)}
   }
