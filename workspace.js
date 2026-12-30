@@ -41,6 +41,9 @@
   const nav=document.createElement('nav');
   nav.id='mobileNav';
   nav.setAttribute('aria-label','Разделы');
+  const bar=document.createElement('div');
+  bar.className='nav-bar';
+  nav.append(bar);
   const pages=[
     ['saleTab','Продажа','sale',''],
     ['warehouseBtn','Склад','','warehouseModal'],
@@ -60,17 +63,50 @@
     b.id=id;b.className='nav-action';
     if(path)b.innerHTML=icon(path);
     b.append(title);
-    nav.append(b);
+    bar.append(b);
   }
   nav.addEventListener('click',e=>{if(e.target.closest('button'))leave()},true);
   document.body.append(nav);
   $('saleTab').onclick=()=>window.scrollTo(0,0);
   $('clientsTab').onclick=openCustomers;
   $('reportsTab').onclick=()=>JaanReports.open();
+  // Only the active page controls the dock. Ignore inner lists, horizontal
+  // category strips, keyboard panning and iOS rubber-band overscroll.
+  let scroller=null,anchor=0,hidden=false;
+  const topOf=el=>Math.max(0,Math.min(el.scrollTop,el.scrollHeight-el.clientHeight));
+  function showNav(){
+    hidden=false;
+    document.body.classList.remove('nav-away');
+    if(scroller)anchor=topOf(scroller);
+  }
   function activeTab(){
     const page=pages.find(([, , ,modal])=>modal&&isPanelOpen(modal))||pages[0];
     for(const [id] of pages)$(id).setAttribute('aria-current',id===page[0]?'page':'false');
+    scroller=page[3]?$(page[3]).querySelector('.sheet'):document.scrollingElement;
+    showNav();
   }
+  document.addEventListener('scroll',event=>{
+    const source=event.target===document?document.scrollingElement:event.target;
+    if(source!==scroller||document.documentElement.hasAttribute('data-keyboard'))return;
+    const y=topOf(source);
+    if(y<=2){showNav();return}
+    if(hidden){
+      anchor=Math.max(anchor,y);
+      if(anchor-y>=10)showNav();
+    }else{
+      anchor=Math.min(anchor,y);
+      if(y-anchor>=24){
+        anchor=y;hidden=true;
+        document.body.classList.add('nav-away');
+      }
+    }
+  },{capture:true,passive:true});
+  nav.addEventListener('focusin',showNav);
+  document.addEventListener('keydown',e=>{if(e.key==='Tab')showNav()});
+  window.addEventListener('pageshow',showNav);
+  window.addEventListener('resize',showNav);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)showNav()});
+  new MutationObserver(showNav).observe(document.documentElement,{attributes:true,attributeFilter:['data-keyboard']});
   const observer=new MutationObserver(activeTab);
   window.addEventListener('load',()=>{
     for(const [,,,modal] of pages)if(modal)observer.observe($(modal),{attributes:true,attributeFilter:['class']});
@@ -102,24 +138,24 @@
   picker.onclick=()=>$('pickerSearch').focus();
   $('scanSale').onclick=()=>JaanScan.open();
   $('addBtn').textContent='＋ Добавить позицию';
-  q('.actions').insertAdjacentHTML('afterend','<div class="j-inline sale-notes"><button id="discountBtn">% Скидка</button><button id="draftBtn">Черновики</button></div>');
-  $('discountBtn').onclick=()=>{$('commentBtn').click();applyDiscount()};
   const more=document.createElement('dialog');
   more.className='j-dialog';more.id='moreDialog';
   more.innerHTML=`<div class="j-heading"><h2>Действия</h2><button class="j-close">Закрыть</button></div>
-    <div class="j-pad"><button class="secondary" id="allLabels">Этикетки и штрихкоды</button>
-    <div id="sortSlot"></div><div id="clearSlot"></div>
+    <div class="j-pad">
+    <div class="j-pair"><button id="discountBtn">% Скидка</button><button id="draftBtn">Черновики</button></div>
+    <button class="secondary" id="allLabels">Этикетки и штрихкоды</button>
+    <div id="sortSlot"></div>
     <label class="j-check"><input type="checkbox" id="photosToggle"> Фото товаров в накладной</label>
     <label>Тема<select id="themeMode"><option value="auto">Как на устройстве</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></label>
     <div class="j-pair" id="backupSlot"></div>
     <div class="j-help">JAAN · ${APP_VERSION} · пав. 609, 12 ряд</div></div>`;
   document.body.append(more);
   $('sortSlot').append(q('.sort-controls'));
-  $('clearSlot').append($('clearControl'));
+  $('discountBtn').onclick=()=>{more.close();$('commentBtn').click();applyDiscount()};
   const backup=$('exportBackupBtn').parentElement;
   $('backupSlot').append(...backup.children);
   backup.remove();
-  for(const id of ['sortInvoiceBtn','exportBackupBtn','importBackupBtn','confirmClear'])$(id).addEventListener('click',()=>more.close());
+  for(const id of ['sortInvoiceBtn','exportBackupBtn','importBackupBtn'])$(id).addEventListener('click',()=>more.close());
   more.querySelector('.j-close').onclick=()=>more.close();
   $('moreBtn').onclick=()=>more.showModal();
   $('allLabels').onclick=()=>{more.close();JaanLabels.open()};
@@ -130,14 +166,23 @@
   const theme=()=>document.documentElement.classList.toggle('j-dark',$('themeMode').value==='dark'||$('themeMode').value==='auto'&&dark.matches);
   $('themeMode').onchange=()=>{safeSet('jaan-theme',$('themeMode').value);theme()};
   dark.addEventListener?.('change',theme);theme();
+  function addLinePhoto(bar,item){
+    if(!item?.productId||!$('photosToggle').checked||bar.querySelector('.line-photo'))return;
+    const photo=productById(item.productId)?.photo;
+    if(photo)bar.insertAdjacentHTML('afterbegin',`<div class="product-photo has-photo line-photo"><img loading="lazy" src="${safePhoto(photo)}" alt=""></div>`);
+  }
+  // Hydrate the thumbnails without replacing the input that may be in use.
+  function refreshLinePhotos(){
+    const byId=new Map(items.map(item=>[item.id,item]));
+    for(const row of $('items').querySelectorAll('.row')){
+      addLinePhoto(row.querySelector('.line-meta'),byId.get(row.dataset.id));
+    }
+  }
   function lineTools(wrap,item){
     const row=wrap.querySelector('.row'),sum=row.querySelector('.sum'),bar=document.createElement('div');
     bar.className='line-meta';
     sum.replaceWith(bar);
-    if(item.productId&&$('photosToggle').checked){
-      const p=productById(item.productId);
-      if(p?.photo)bar.innerHTML=`<div class="product-photo has-photo line-photo"><img loading="lazy" src="${safePhoto(p.photo)}" alt=""></div>`;
-    }
+    addLinePhoto(bar,item);
     bar.append(sum);
     for(const step of [-1,1]){
       const b=document.createElement('button');
@@ -290,7 +335,6 @@
       drafts.close();clearInvoiceNow();
     };
   }
-  $('draftBtn').onclick=()=>{drawDrafts();drafts.showModal()};
-  window.JaanUI={script,download,share,price,lineTools,stockFilter,warehouseSearch,clientTools};
-  render();
+  $('draftBtn').onclick=()=>{more.close();drawDrafts();drafts.showModal()};
+  window.JaanUI={script,download,share,price,lineTools,refreshLinePhotos,stockFilter,warehouseSearch,clientTools};
 })();

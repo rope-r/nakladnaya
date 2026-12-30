@@ -4,7 +4,7 @@
  if (viewport) {
   history.scrollRestoration = 'manual';
   document.addEventListener('focusin', viewport.update);
-  document.addEventListener('focusout', () => requestAnimationFrame(viewport.update));
+  document.addEventListener('focusout',viewport.settle||viewport.update);
   viewport.update();
  }
  window.jaanCloudKeyAccount=()=>cloudUser()?{owner:cloudUser().id,email:cloudUser().email||''}:null;

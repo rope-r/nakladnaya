@@ -5,7 +5,16 @@
  let current='0',left=null,operator=null,replace=true,lastOperator=null,lastOperand=null,enteredDigits='',pureDigits=true,recoveryHold=false,recoveryTimer=null,calculationHistory=[];
  const status=s=>$('vaultStatus').textContent=s;
  function displayNumber(text){const raw=String(text);if(!/^-?\d+(?:\.\d*)?$/.test(raw))return raw;const [whole,fraction]=raw.split('.');return whole.replace(/\B(?=(\d{3})+(?!\d))/g,'\u202f')+(fraction===undefined?'':','+fraction)}
- function fitDisplay(){const el=$('display');el.style.fontSize='';if(!el.clientWidth)return;let size=parseFloat(getComputedStyle(el).fontSize);while(el.scrollWidth>el.clientWidth+1&&size>18){size-=2;el.style.fontSize=size+'px'}}
+ function fitDisplay(){
+  const el=$('display');
+  el.style.fontSize='';
+  const width=el.clientWidth,needed=el.scrollWidth;
+  if(!width||needed<=width+1)return;
+  const {fontSize,letterSpacing}=getComputedStyle(el);
+  const spacing=(parseFloat(letterSpacing)||0)*el.textContent.length;
+  const size=parseFloat(fontSize)*(width-spacing)/(needed-spacing);
+  el.style.fontSize=Math.max(18,Math.floor(size))+'px';
+ }
  function renderCalc(){$('display').textContent=displayNumber(current);fitDisplay();document.querySelectorAll('.operator').forEach(b=>b.classList.toggle('selected',b.dataset.key===operator&&replace))}
  function resetCalc(){current='0';left=null;operator=null;replace=true;lastOperator=null;lastOperand=null;enteredDigits='';pureDigits=true;recoveryHold=false;$('expression').textContent='';renderCalc()}
  function numberText(n){return Number.isFinite(n)?String(Number(n.toPrecision(12))):'Ошибка'}
@@ -45,9 +54,29 @@
   else if(k==='%'){const value=Number(current);current=numberText(left!==null&&(operator==='+'||operator==='−')?left*value/100:value/100)}
   pureDigits=false;enteredDigits='';renderCalc();
  }
- document.querySelector('.calc-keys').addEventListener('click',e=>{const b=e.target.closest('[data-key]');if(b)press(b.dataset.key)});
+ const keypad=document.querySelector('.calc-keys');
+ const keys=new Map([...keypad.querySelectorAll('[data-key]')].map(button=>[button.dataset.key,button]));
+ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+ const pulses=new WeakMap();
+ function pulse(button){
+  if(!button?.animate||busy||reducedMotion.matches)return;
+  pulses.get(button)?.cancel();
+  pulses.set(button,button.animate([
+   {transform:'scale(1)',filter:'brightness(1)'},
+   {transform:'scale(.89)',filter:'brightness(1.42)',offset:.27},
+   {transform:'scale(1.024)',filter:'brightness(1.06)',offset:.72},
+   {transform:'scale(1)',filter:'brightness(1)'}
+  ],{duration:225,easing:'ease-out'}));
+ }
+ keypad.addEventListener('pointerdown',e=>{if(e.button===0)pulse(e.target.closest('[data-key]'))});
+ keypad.addEventListener('click',e=>{
+  const b=e.target.closest('[data-key]');
+  if(!b)return;
+  if(!e.detail)pulse(b);
+  press(b.dataset.key);
+ });
  window.addEventListener('resize',()=>requestAnimationFrame(fitDisplay));
- document.addEventListener('keydown',e=>{if(unlocked||$('vaultDialog').open||e.ctrlKey||e.metaKey||e.altKey)return;const map={'Enter':'=','Escape':'AC','Backspace':'Backspace','*':'×','/':'÷','-':'−'};const k=map[e.key]||e.key;if(/^[0-9+%=,.]$/.test(k)||map[e.key]){e.preventDefault();press(k)}});
+ document.addEventListener('keydown',e=>{if(unlocked||$('vaultDialog').open||e.ctrlKey||e.metaKey||e.altKey)return;const map={'Enter':'=','Escape':'AC','Backspace':'Backspace','*':'×','/':'÷','-':'−'};const k=map[e.key]||e.key;if(/^[0-9+%=,.]$/.test(k)||map[e.key]){e.preventDefault();pulse(keys.get(k==='.'?',':k));press(k)}});
  function securitySettings(){dialog('Защита данных','<p>Блокировка — кнопкой замка. Обычное сворачивание не закрывает доступ. После полного перезапуска приложения потребуется комбинация.</p><button type="button" id="changeCode" class="secondary">Изменить комбинацию</button><button type="button" id="deviceRecovery" class="secondary">Ключ этого устройства</button><button type="button" id="cloudRecoveryCard" class="secondary">Ключ облачной базы</button><button type="button" id="encryptedBackup" class="secondary">Скачать зашифрованную копию</button><button type="button" id="lockNow" class="secondary">Заблокировать</button>','Готово',async()=>closeDialog(true));$('changeCode').onclick=()=>{dialog('Новая комбинация',codeInputs()+'<p class="small">Комбинация меняется только на этом устройстве. Подключение к облаку и ключи восстановления сохраняются.</p>','Сохранить',async()=>{const code=readCode();await store.changeCode(code);codeInMemory=code;$('vaultDialog').close();$('dialogBody').replaceChildren()});wireCodeWarning()};$('encryptedBackup').onclick=()=>downloadBackup();$('lockNow').onclick=()=>lock();$('deviceRecovery').onclick=()=>recoveryCard('device');$('cloudRecoveryCard').onclick=()=>recoveryCard('cloud')}
  function cloudDetails(){assert();const frame=$('appHost').querySelector('iframe')?.contentWindow,account=frame?.jaanCloudKeyAccount?.();if(!account?.owner)throw Error('Сначала войдите в облачный аккаунт');return {...account,frame}}
  function exportRecovery(type,secret,email=''){saveFile(new Blob(['JAAN Print — '+(type==='cloud'?'ключ ОБЛАЧНОЙ базы':'ключ ЭТОГО устройства')+'\n'+(email?'Аккаунт: '+email+'\n':'')+'Ключ: '+secret+'\nСохраните этот файл отдельно от телефона. Не отправляйте его посторонним.\n'],{type:'text/plain;charset=utf-8'}),'JAAN_'+type+'_recovery_'+new Date().toISOString().slice(0,10)+'.txt')}
@@ -84,6 +113,7 @@
  async function printPacket(action,payload,base){assert();const raw=store.storage.getItem('jaan-printer-pair-key:'+base);if(!raw)throw Error('Подключите этот принтер: в настройках печати введите ключ из окна сервера на ПК.');const id=crypto.randomUUID(),issuedAt=Date.now();return {format:'jaan-print-secure-v1',id,box:await C.seal(await C.key(raw),{id,issuedAt,payload},'jaan-print-v1|'+action+'|'+id)}}
  window.JaanVault={
   isUnlocked:()=>unlocked&&store.active,get storage(){assert();return store.storage},lock,settings:securitySettings,tick,
+  preparePhotos:()=>{assert();return store.preparePhotos()},
   photoGet:k=>{assert();return store.photoGet(k)},photoSet:(k,v)=>{assert();return store.photoSet(k,v)},prunePhotos:keep=>{assert();return store.prunePhotos(keep)},flush:()=>store.drain(),backup:downloadBackup,
   restore:async data=>{const secret=await askBackupSecret();await store.restoreBackup(data,secret,true)},
   async businessBackupFile(data,name){assert();return new File([JSON.stringify({format:'jaan-encrypted-business-backup-v1',keyAccess:store.header.access,payload:await C.seal(store.cryptoKey,data,'jaan-backup-v1|'+store.header.access.id)})],name,{type:'application/json'})},

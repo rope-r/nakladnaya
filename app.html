@@ -164,7 +164,7 @@
 </head>
 <body>
   <main class="app">
-    <div class="top"><div><div class="title">Накладная <small style="font-size:10px;color:#6b7280;font-weight:400">v13.0.0</small></div><div class="sub sale-date-text" id="currentDate"><span id="currentDateText"></span><input class="sale-date-input" type="date" id="saleDateInput" aria-label="Дата продажи"></div></div><div class="top-actions">
+    <div class="top"><div><div class="title">Накладная <small style="font-size:10px;color:#6b7280;font-weight:400">v13.0.1</small></div><div class="sub sale-date-text" id="currentDate"><span id="currentDateText"></span><input class="sale-date-input" type="date" id="saleDateInput" aria-label="Дата продажи"></div></div><div class="top-actions">
       <button class="icon-btn cloud-btn" id="cloudBtn" aria-label="Облачная синхронизация" title="Облачная синхронизация"><svg viewBox="0 0 24 24"><path d="M17.5 19H7a5 5 0 1 1 1.1-9.88A7 7 0 0 1 21 12.5 3.5 3.5 0 0 1 17.5 19z"/><path d="M12 12v7M9 15l3-3 3 3"/></svg></button>
       <button class="icon-btn" id="saveBtn" aria-label="Сохранить накладную" title="Сохранить накладную"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg></button>
       <button class="icon-btn" id="printBtn" aria-label="Печать" title="Печать накладной"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg></button>
@@ -178,7 +178,7 @@
       <div id="items"></div>
       <div class="actions">
         <button class="primary" id="addBtn">+ Добавить позицию</button>
-        <div class="clear-control" id="clearControl"><button class="secondary clear-main" id="clearBtn">Очистить всё</button><div class="clear-confirm" aria-hidden="true"><button class="clear-cancel" id="cancelClear" aria-label="Отменить очистку" title="Отменить">×</button><button class="clear-ok" id="confirmClear" aria-label="Подтвердить очистку" title="Очистить">✓</button></div></div>
+        <div class="clear-control" id="clearControl"><button class="secondary clear-main" id="clearBtn">Стереть всё</button><div class="clear-confirm" aria-hidden="true"><button class="clear-cancel" id="cancelClear" aria-label="Отменить очистку" title="Отменить">×</button><button class="clear-ok" id="confirmClear" aria-label="Подтвердить очистку" title="Очистить">✓</button></div></div>
       </div>
       <div class="invoice-tools"><div class="sort-controls"><select id="invoiceSortMode" aria-label="Сортировка позиций"><option value="alpha">А → Я</option><option value="alphaDesc">Я → А</option><option value="sku">По артикулу</option><option value="qty">По количеству</option><option value="location">По месту хранения</option></select><button class="secondary" id="sortInvoiceBtn">Сортировать</button></div><div class="packing-summary" id="packingSummary">Собрано 0 из 0</div></div>
     </section>
@@ -314,7 +314,7 @@
 <script src="catalog-pdf.js"></script>
 <script src="warehouse-excel.js"></script>
 <script>
-const APP_VERSION='13.0.0';
+const APP_VERSION='13.0.1';
 const STORAGE_KEY='invoice-calc-items-v1';
 const NAME_KEY='invoice-calc-customer-v1';
 const HISTORY_KEY='invoice-calc-history-v1';
@@ -1309,7 +1309,7 @@ function closeCustomers(){const m=document.getElementById('customersModal');m.cl
 function showCustomerEditor(){const m=document.getElementById('customerEditModal');m.classList.add('show');m.setAttribute('aria-hidden','false');m.querySelector('.sheet').scrollTop=0;document.getElementById('customerEditName').focus()}
 function closeCustomerEditor(force=false){if(customerSaving&&!force)return;const m=document.getElementById('customerEditModal');m.classList.remove('show');m.setAttribute('aria-hidden','true')}
 function clearCustomerForm(){editingCustomerId=null;document.getElementById('customerRebate').value='';customerDraftPhoto='';document.getElementById('customerFormTitle').textContent='Новый клиент';for(const id of ['customerEditName','customerPhone','customerCity','customerNote'])document.getElementById(id).value='';document.getElementById('customerPhoto').value='';updateCustomerPhotoPreview();document.getElementById('deleteCustomer').style.display='none';document.getElementById('customerPhone').value='+375'}
-function editCustomer(id){const c=customerById(id);if(!c)return;document.getElementById('customerRebate').value=c.rebate||'';editingCustomerId=id;customerDraftPhoto=c.photo||'';document.getElementById('customerFormTitle').textContent='Редактирование клиента';document.getElementById('customerEditName').value=c.name;document.getElementById('customerPhone').value=c.phone;document.getElementById('customerCity').value=c.city;document.getElementById('customerNote').value=c.note;document.getElementById('customerPhoto').value='';updateCustomerPhotoPreview();document.getElementById('deleteCustomer').style.display='block';showCustomerEditor()}
+function editCustomer(id){if(!canChangePhotos())return;const c=customerById(id);if(!c)return;document.getElementById('customerRebate').value=c.rebate||'';editingCustomerId=id;customerDraftPhoto=c.photo||'';document.getElementById('customerFormTitle').textContent='Редактирование клиента';document.getElementById('customerEditName').value=c.name;document.getElementById('customerPhone').value=c.phone;document.getElementById('customerCity').value=c.city;document.getElementById('customerNote').value=c.note;document.getElementById('customerPhoto').value='';updateCustomerPhotoPreview();document.getElementById('deleteCustomer').style.display='block';showCustomerEditor()}
 let customerSaving=false;
 async function saveCustomerForm(){if(customerSaving)return;customerSaving=true;document.getElementById('saveCustomer').disabled=true;try{return await saveCustomerFormOnce()}finally{customerSaving=false;document.getElementById('saveCustomer').disabled=false}}
 async function saveCustomerFormOnce(){
@@ -1532,7 +1532,7 @@ function updatePriceHints(){
 }
 
 function productFormSnapshot(){return JSON.stringify({name:document.getElementById('productName').value,sku:document.getElementById('productSku').value,subcategory:document.getElementById('productSubcategory').value,category:document.getElementById('productCategory').value,minStock:document.getElementById('productMinStock').value,purchasePrice:document.getElementById('productPurchasePrice').value,purchaseCurrency:document.getElementById('productPurchaseCurrency').value,wholesalePrice:document.getElementById('productWholesalePrice').value,wholesaleUsd:document.getElementById('productWholesaleUsdHint').value,usdCalculated:document.getElementById('productWholesaleUsdHint').dataset.calculated,retailPrice:document.getElementById('productRetailPrice').value,zone:document.getElementById('productZone').value,shelf:document.getElementById('productShelf').value,locationNote:document.getElementById('productLocationNote').value,note:document.getElementById('productNote').value,photo:productDraftPhoto,variants:[...document.querySelectorAll('.variant-edit-row')].map(r=>({id:r.dataset.id,barcode:r.querySelector('.ve-code')?.value?.trim()||'',color:r.querySelector('.ve-color').value,qty:r.querySelector('.ve-qty').value}))})}
-function openProductModal(id=null){resetPhotoWork();previousTouched=new Set();editingProductId=id;const p=id?productById(id):null;productDraftPhoto=p?.photo||'';document.getElementById('productModalTitle').textContent=p?'Изменить товар':'Новый товар';document.getElementById('productName').value=p?.name||'';document.getElementById('productSku').value=p?.sku||'';document.getElementById('productCategory').value=p?.category||'';document.getElementById('productSubcategory').value=p?.subcategory||'';refreshSubcategorySuggestions();document.getElementById('productMinStock').value=p?.minStock??5;document.getElementById('productPurchasePrice').value=p?.purchasePrice?String(p.purchasePrice).replace('.',','):'';document.getElementById('productPurchaseCurrency').value=p?.purchaseCurrency||'RUB';document.getElementById('productWholesalePrice').value=p?.wholesalePrice?String(p.wholesalePrice).replace('.',','):'';document.getElementById('productRetailPrice').value=p?.retailPrice?String(p.retailPrice).replace('.',','):'';document.getElementById('productZone').value=p?.zone||'';document.getElementById('productShelf').value=p?.shelf||'';document.getElementById('productLocationNote').value=p?.locationNote||'';document.getElementById('productNote').value=p?.note||'';document.getElementById('productPhoto').value='';document.getElementById('productWholesaleUsdHint').value=p?.wholesaleUsd!=null?String(p.wholesaleUsd).replace('.',','):'';loadPriceHintSettings();updatePriceHints();updatePhotoPreview();renderVariantEditor(p?.variants||[]);renderPreviousHints();updatePhotoControls();productModalSnapshot=productFormSnapshot();document.getElementById('productModal').classList.add('show');document.getElementById('productModal').setAttribute('aria-hidden','false')}
+function openProductModal(id=null){if(!canChangePhotos())return;resetPhotoWork();previousTouched=new Set();editingProductId=id;const p=id?productById(id):null;productDraftPhoto=p?.photo||'';document.getElementById('productModalTitle').textContent=p?'Изменить товар':'Новый товар';document.getElementById('productName').value=p?.name||'';document.getElementById('productSku').value=p?.sku||'';document.getElementById('productCategory').value=p?.category||'';document.getElementById('productSubcategory').value=p?.subcategory||'';refreshSubcategorySuggestions();document.getElementById('productMinStock').value=p?.minStock??5;document.getElementById('productPurchasePrice').value=p?.purchasePrice?String(p.purchasePrice).replace('.',','):'';document.getElementById('productPurchaseCurrency').value=p?.purchaseCurrency||'RUB';document.getElementById('productWholesalePrice').value=p?.wholesalePrice?String(p.wholesalePrice).replace('.',','):'';document.getElementById('productRetailPrice').value=p?.retailPrice?String(p.retailPrice).replace('.',','):'';document.getElementById('productZone').value=p?.zone||'';document.getElementById('productShelf').value=p?.shelf||'';document.getElementById('productLocationNote').value=p?.locationNote||'';document.getElementById('productNote').value=p?.note||'';document.getElementById('productPhoto').value='';document.getElementById('productWholesaleUsdHint').value=p?.wholesaleUsd!=null?String(p.wholesaleUsd).replace('.',','):'';loadPriceHintSettings();updatePriceHints();updatePhotoPreview();renderVariantEditor(p?.variants||[]);renderPreviousHints();updatePhotoControls();productModalSnapshot=productFormSnapshot();document.getElementById('productModal').classList.add('show');document.getElementById('productModal').setAttribute('aria-hidden','false')}
 function closeProductModal(force=false){if(productSaving&&!force)return false;const modal=document.getElementById('productModal');if(!modal.classList.contains('show'))return true;if(!force&&(photoBusy||photoResult||productModalSnapshot!==null&&productFormSnapshot()!==productModalSnapshot)&&!confirm(photoBusy?'Закрыть карточку и отказаться от результата обработки? Уже отправленный запрос может быть платным.':'Закрыть карточку товара без сохранения изменений?'))return false;resetPhotoWork();productDraftPhoto='';updatePhotoPreview();modal.classList.remove('show');modal.setAttribute('aria-hidden','true');productModalSnapshot=null;return true}
 function updatePhotoPreview(){document.getElementById('removeProductPhoto').hidden=!productDraftPhoto;document.getElementById('productPhotoPreview').innerHTML=productDraftPhoto?`<img src="${productDraftPhoto}" alt="">`:'Фото'}
 async function compressPhoto(file,max=480,quality=.72){return new Promise((resolve,reject)=>{const r=new FileReader();r.onerror=reject;r.onload=()=>{const img=new Image();img.onerror=reject;img.onload=()=>{const scale=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);resolve(c.toDataURL('image/jpeg',quality))};img.src=r.result};r.readAsDataURL(file)})}
@@ -1610,7 +1610,9 @@ async function exportWarehouseBackup(){
 async function importWarehouseBackup(file){
   try{
     if(file.size>150*1024*1024)throw new Error('backup too large');
-    let data=JSON.parse(await file.text());if(data?.format==='jaan-encrypted-backup-v1'){if(!confirm('Восстановить зашифрованную копию? Данные этого устройства будут заменены.'))return;await JaanVault.restore(data);await JaanVault.reloaded();return}if(data?.format==='jaan-encrypted-business-backup-v1')data=await JaanVault.readBackup(data);
+    let data=JSON.parse(await file.text());if(data?.format==='jaan-encrypted-backup-v1'){if(!confirm('Восстановить зашифрованную копию? Данные этого устройства будут заменены.'))return;await JaanVault.restore(data);await JaanVault.reloaded();return}
+    if(photoReadFailed){alert('Нужна полная зашифрованная копия устройства.');return}
+    if(data?.format==='jaan-encrypted-business-backup-v1')data=await JaanVault.readBackup(data);
     if(data?.format!=='jaan-backup-v1'||!Array.isArray(data.warehouse)||!Array.isArray(data.movements)||!Array.isArray(data.history))throw new Error('bad format');
     const hasCustomers=Array.isArray(data.customers),normalized=normalizeLinkedState(data.warehouse,data.history,data.movements,[],hasCustomers?data.customers:customers),nextWarehouse=normalized.warehouse,nextMovements=normalized.movements,nextHistory=normalized.history,nextCustomers=normalized.customers;
     const hasLinkedDraft=items.some(i=>i.productId||i.variantId);
@@ -2137,7 +2139,11 @@ function initCataloguePreview(){
 function renderCloudMetadata(){const el=document.getElementById('cloudLastChange');if(!el)return;if(!cloudUser()){el.textContent='Последнее изменение: облако не подключено';return}let m=null;try{m=JSON.parse(localStorage.getItem('jaan-cloud-last-change-v1')||'null')}catch{}if(m?.owner!==cloudUser().id){el.textContent='Последнее изменение: сведения ещё не получены';return}const date=m.updatedAt&&Number.isFinite(Date.parse(m.updatedAt))?new Date(m.updatedAt).toLocaleString('ru-RU'):'дата неизвестна';el.textContent='Последнее изменение: '+(m.name||'Имя устройства не задано')+' · '+date}
 function rememberCloudMetadata(remote){if(!cloudUser()||!remote)return;safeSet('jaan-cloud-last-change-v1',JSON.stringify({owner:cloudUser().id,name:String(remote.device_name||'').slice(0,120),updatedAt:remote.updated_at||'',revision:Number(remote.revision)||0}));renderCloudMetadata()}
 // Prune obsolete local product copies after a committed replacement or cloud pull.
-async function pruneProductPhotoCopies(){const keep=new Set(warehouse.filter(p=>p.photo).map(p=>p.localPhotoKey&&p.localPhotoKey!=='none'?p.localPhotoKey:'product:'+p.id));return JaanVault.prunePhotos(keep)}
+async function pruneProductPhotoCopies(){
+ if(!photosReady)return;
+ const keep=new Set(warehouse.filter(p=>p.photo).map(p=>p.localPhotoKey&&p.localPhotoKey!=='none'?p.localPhotoKey:'product:'+p.id));
+ return JaanVault.prunePhotos(keep);
+}
 
 function initUpdateUI(){
  initCataloguePreview();
@@ -2149,17 +2155,51 @@ function initUpdateUI(){
  document.getElementById('catalogBtn').onclick=openCatalogue;document.getElementById('closeCatalog').onclick=()=>setUpdateModal('catalogModal',false);document.getElementById('previewCatalog').onclick=previewCatalogue;document.getElementById('catalogModal').addEventListener('click',e=>{if(e.target.id==='catalogModal')setUpdateModal('catalogModal',false)});document.getElementById('catalogSelectAll').onclick=()=>document.querySelectorAll('#catalogCategories input').forEach(el=>el.checked=true);document.getElementById('catalogSelectNone').onclick=()=>document.querySelectorAll('#catalogCategories input').forEach(el=>el.checked=false);renderCloudMetadata();
 }
 
-function startApplication(){load();initFinanceUI();initUpdateUI();render();cloudRefreshUi();window.jaanStartupReady=Promise.all([hydrateCustomerPhotos(true),hydrateAndMigrateProductPhotos(true)]).then(async()=>{await pruneProductPhotoCopies().catch(e=>console.warn('Photo cleanup pending',e));await cloudBootstrap()}).catch(e=>cloudSetStatus('error','Фото не удалось прочитать','Перезапустите приложение. Синхронизация приостановлена, чтобы сохранить фотографии.'));}
+let photosReady=false,photoReadFailed=false;
+function canChangePhotos(){
+ if(photosReady)return true;
+ toast(photoReadFailed?'Не удалось прочитать фотографии. Перезапустите приложение.':'Загружаются фотографии. Повторите через несколько секунд.');
+ return false;
+}
+async function prepareWorkspace(){
+ try{
+  // A calculator opened before a service worker update may have loaded the photos already.
+  await JaanVault.preparePhotos?.();
+  await Promise.all([hydrateCustomerPhotos(true),hydrateAndMigrateProductPhotos(true)]);
+ }catch(error){
+  photoReadFailed=true;
+  if(JaanVault.isUnlocked())cloudSetStatus('error','Фото не удалось прочитать','Перезапустите приложение. Синхронизация приостановлена, чтобы сохранить фотографии.');
+  return;
+ }
+ if(!JaanVault.isUnlocked())return;
+ photosReady=true;
+ JaanUI.refreshLinePhotos();
+ if(isPanelOpen('pickerModal'))renderPicker();
+ await pruneProductPhotoCopies().catch(()=>console.warn('Photo cleanup pending'));
+ if(JaanVault.isUnlocked())await cloudBootstrap();
+}
+function startApplication(){
+ load();initFinanceUI();initUpdateUI();render();cloudRefreshUi();
+ // Allow invoice entry immediately. Never overwrite or sync unloaded photos.
+ document.addEventListener('click',event=>{
+  if(photosReady)return;
+  if(photoReadFailed&&event.target.closest('#importBackupBtn'))return;
+  if(!event.target.closest('#excelBtn,#catalogBtn,#exportBackupBtn,#importBackupBtn,.delete-product,#cloudBtn,#addCustomerBtn'))return;
+  if(!canChangePhotos())event.stopImmediatePropagation();
+ },true);
+ window.jaanStartupReady=prepareWorkspace();
+}
 
 console.info('JAAN Print v'+APP_VERSION+' · Excel склада, каталог А4 и синхронизация');
 
 </script>
 
-<script src="app-display.js"></script><script src="app-security.js"></script>
+<script src="app-display.js"></script>
 <script src="warehouse-excel-ui.js"></script>
 <script src="workspace.js"></script>
 <script src="labels.js"></script>
 <script src="scan.js"></script>
 <script src="reports.js"></script>
+<script src="app-security.js"></script>
 </body>
 </html>

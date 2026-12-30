@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/media/cover.svg" width="100%" alt="JAAN Print 13.0.0 · Накладная. Продажи, склад и оптовые клиенты">
+  <img src=".github/media/cover.svg" width="100%" alt="JAAN Print 13.0.1 · Накладная. Продажи, склад и оптовые клиенты">
 </p>
 
 <p align="center">
@@ -54,6 +54,6 @@
 
 ---
 
-[Установка и обновление](docs/update.md) · [Изменения в 13.0.0](https://github.com/rope-r/nakladnaya/releases/tag/v13.0.0) · [Сообщить об ошибке](https://github.com/rope-r/nakladnaya/issues)
+[Установка и обновление](docs/update.md) · [Изменения в 13.0.1](https://github.com/rope-r/nakladnaya/releases/tag/v13.0.1) · [Сообщить об ошибке](https://github.com/rope-r/nakladnaya/issues)
 
 <sub>В публичных обсуждениях используйте вымышленные данные. Скрывайте контакты клиентов, коды доступа и ключи восстановления.</sub>

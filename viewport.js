@@ -16,8 +16,9 @@
     );
     // Pin the app to the browser's layout viewport. Mobile browser chrome can
     // change the visual viewport on its own, even without a software keyboard.
-    const keyboard = atDefaultScale && editing && innerHeight - visual.height > 80;
+    const keyboard = !!(atDefaultScale && editing && innerHeight - visual.height > 80);
     const offset = screenMode === 'app' && keyboard ? Math.max(0, visual.offsetTop) : 0;
+    child?.documentElement?.toggleAttribute('data-keyboard',keyboard);
 
     if (keyboard) {
       root.style.setProperty('--jaan-keyboard-height', visual.height + 'px');
@@ -48,13 +49,21 @@
 
   window.JaanViewport = { mode, update };
   window.addEventListener('resize', update);
-  window.addEventListener('orientationchange', () => requestAnimationFrame(update));
+  // Safari can finish restoring the viewport after the orientation/focus event.
+  let settleTimer;
+  function settle(){
+    requestAnimationFrame(update);
+    clearTimeout(settleTimer);
+    settleTimer=setTimeout(update,350);
+  }
+  window.JaanViewport.settle=settle;
+  window.addEventListener('orientationchange',settle);
   window.addEventListener('pageshow', () => mode(screenMode));
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) requestAnimationFrame(update);
+    if (!document.hidden) settle();
   });
   document.addEventListener('focusin', update);
-  document.addEventListener('focusout', () => requestAnimationFrame(update));
+  document.addEventListener('focusout',settle);
   visual?.addEventListener('resize', update);
   visual?.addEventListener('scroll', update);
   mode('calculator');

@@ -4,8 +4,20 @@
  const ITERATIONS=600000,encoder=new TextEncoder(),decoder=new TextDecoder();
  const subtle=()=>globalThis.crypto.subtle;
  function bytes(n){return crypto.getRandomValues(new Uint8Array(n))}
- function b64(data){let s='';const a=new Uint8Array(data);for(let i=0;i<a.length;i+=16384)s+=String.fromCharCode(...a.subarray(i,i+16384));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
- function unb64(s,max=100*1024*1024){if(typeof s!=='string'||s.length>max*1.4||!/^[A-Za-z0-9_-]*$/.test(s))throw Error('Некорректный зашифрованный файл');const raw=atob(s.replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(raw,x=>x.charCodeAt(0))}
+ function b64(data){
+  const a=new Uint8Array(data);
+  if(a.toBase64)return a.toBase64({alphabet:'base64url',omitPadding:true});
+  let s='';
+  for(let i=0;i<a.length;i+=16384)s+=String.fromCharCode(...a.subarray(i,i+16384));
+  return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ }
+ function unb64(s,max=100*1024*1024){
+  if(typeof s!=='string'||s.length>max*1.4||!/^[A-Za-z0-9_-]*$/.test(s))throw Error('Некорректный зашифрованный файл');
+  if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s,{alphabet:'base64url'});
+  const raw=atob(s.replace(/-/g,'+').replace(/_/g,'/')),bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  return bytes;
+ }
  async function key(raw){if(!(raw instanceof Uint8Array))raw=unb64(raw,32);if(raw.byteLength!==32)throw Error('Некорректный ключ');return subtle().importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])}
  async function passwordKey(password,salt,iterations=ITERATIONS){if(iterations<ITERATIONS||iterations>2000000||unb64(salt,32).length!==16)throw Error('Неподдерживаемые параметры шифрования');const base=await subtle().importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);return subtle().deriveKey({name:'PBKDF2',hash:'SHA-256',salt:unb64(salt),iterations},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
  async function seal(k,value,context){const iv=bytes(12),json=encoder.encode(JSON.stringify(value));const data=await subtle().encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(context),tagLength:128},k,json);return {v:1,iv:b64(iv),ct:b64(data)}}

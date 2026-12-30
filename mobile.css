@@ -1,5 +1,13 @@
 /* Touch layout for the unlocked workspace */
-:root{--dock-h:calc(65px + var(--jaan-safe-bottom,0px));--tint:#edf3fa;--link:#115ead;--ok:#137552;--raised:#fff;--line:#dde4ed;--muted:#627185}
+:root{
+  --nav-bottom:max(10px,var(--jaan-safe-bottom,0px));
+  --nav-inset:max(12px,var(--jaan-safe-left,0px),var(--jaan-safe-right,0px));
+  --nav-height:clamp(60px,16vw,68px);
+  --dock-h:calc(var(--nav-height) + var(--nav-bottom));
+  --nav-surface:rgba(255,255,255,.96);--nav-active:#e4effe;
+  --nav-edge:rgba(33,63,97,.14);--nav-active-ink:#0962bc;
+  --tint:#edf3fa;--link:#115ead;--ok:#137552;--raised:#fff;--line:#dde4ed;--muted:#627185;
+}
 [hidden]{display:none!important}
 .app:after{content:'';display:block;height:175px}
 .app .title{display:flex;align-items:center;gap:4px;font-size:clamp(20px,6.1vw,27px);line-height:1.2}
@@ -21,11 +29,32 @@
 .line-meta .sum{margin:0;flex:1;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
 .line-meta button,.ve-read{color:var(--accent);font-size:20px;line-height:1;background:var(--tint);border-radius:10px;width:40px;height:36px;padding:0}
 .line-photo.product-photo{width:38px;height:38px}
-#mobileNav{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,760px);z-index:11;background:var(--raised);border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;gap:2px;height:var(--dock-h);padding:4px 4px calc(4px + var(--jaan-safe-bottom,0px))}
-.nav-action{flex:1;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;border-radius:13px;background:transparent;color:var(--muted);padding:0;font-size:clamp(10px,2.7vw,12px);font-weight:600;letter-spacing:-.02em}
-.nav-action[aria-current=page]{background:var(--tint);color:var(--link)}
+/* Keep the fixed layer out of the transformed scrolling layers in WebKit.
+   The anchor never moves. Only its inner surface animates. */
+#mobileNav{
+  position:fixed;left:var(--nav-inset);right:var(--nav-inset);bottom:var(--nav-bottom);
+  max-width:560px;height:var(--nav-height);margin-inline:auto;z-index:11;
+}
+.nav-bar{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:100%;
+  padding:4px;border-radius:999px;background:var(--nav-surface);border:1px solid var(--nav-edge);
+  box-shadow:0 6px 24px #0d25421c,0 1px 5px #0d25420c,inset 0 1px 1px #ffffff38;
+  transition:transform .23s cubic-bezier(.22,.7,.25,1),opacity .16s ease;
+}
+.nav-action{min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;border-radius:999px;background:transparent;color:var(--muted);padding:0;font-size:clamp(10px,2.75vw,12px);font-weight:600;letter-spacing:-.02em;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.nav-action[aria-current=page]{background:var(--nav-active);color:var(--nav-active-ink)}
+.nav-action:active{transform:scale(.92)}
+.nav-away #mobileNav{pointer-events:none}
+.nav-away .nav-bar{opacity:0;transform:translateY(calc(100% + var(--nav-bottom) + 10px))}
+html[data-keyboard] #mobileNav{visibility:hidden}
+html.j-dark{--nav-surface:rgba(28,38,53,.98);--nav-active:#0c192a;--nav-edge:#ffffff20;--nav-active-ink:#6ebaff}
 .nav-action svg,.j-inline svg,#saleDock svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#saleDock{position:fixed;bottom:var(--dock-h);left:50%;transform:translateX(-50%);width:min(100%,760px);padding:10px 12px;z-index:6;background:linear-gradient(transparent,var(--bg) 26%)}
+#saleDock{position:fixed;bottom:var(--dock-h);left:0;right:0;margin-inline:auto;max-width:760px;padding:10px var(--nav-inset);z-index:6;background:linear-gradient(transparent,var(--bg) 26%);transition:bottom .23s cubic-bezier(.22,.7,.25,1)}
+.nav-away #saleDock{bottom:var(--nav-bottom)}
+@media(prefers-reduced-motion:reduce){
+  #saleDock,.nav-bar,.nav-action{transition:none}
+  .nav-action:active{transform:none}
+}
 #saleDock .total{background:#102a4a;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;margin:0;padding:13px 15px;border-radius:17px}
 #saleDock .total-label,#saleDock .count{color:#c6d6e8;font-size:11px;margin:0}
 #saleDock #grandTotal{font-size:clamp(20px,5.6vw,27px);line-height:1.22;margin:3px 0;overflow-wrap:anywhere;letter-spacing:-.03em}
@@ -71,10 +100,9 @@ input,select,button{font-family:inherit}
 .quick-product{margin:14px 0 6px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .quick-product #pickStockBtn{justify-content:flex-start;background:var(--bg);color:var(--muted);font-weight:500;min-height:46px;font-size:15px}
 .quick-product #scanSale{background:#102a4a;color:white;min-width:48px;height:46px}
-.sale-notes{margin-top:9px}
-.sale-notes button{flex:1;color:var(--muted);font-size:13px}
 #heldList .j-inline{margin-bottom:8px}
-#clearBtn{color:#bc313b}
+#clearBtn{color:#b42b39;min-height:44px;font-size:15px;padding:10px}
+.j-dark #clearBtn{color:#ff9ca7}
 #moreDialog .sort-controls{display:flex;gap:8px}
 #moreDialog .sort-controls select{flex:1}
 #moreDialog .sort-controls button{padding:10px}
@@ -140,7 +168,8 @@ input,select,button{font-family:inherit}
 @media(max-height:500px){
   #saleDock{position:static;transform:none;padding:10px 0}
   .app:after{height:65px}
-  #mobileNav{height:56px}
+  :root{--nav-height:56px}
+  .nav-action{gap:1px;font-size:10px}
   .j-dialog{max-height:98dvh}
 }
 @media(min-width:650px){
