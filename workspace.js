@@ -35,10 +35,9 @@
     document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),60000);
   }
-  async function share(file,feedback,url){
+  async function share(file,feedback){
     try{
       const payload={files:[file]};
-      if(url)payload.url=url;
       if(!canShare(payload)){
         download(file);feedback('Файл скачан. Откройте его в «Файлах» и выберите «Поделиться».');return;
       }
@@ -89,6 +88,7 @@
   }
   function activeTab(){
     const page=pages.find(([, , ,modal])=>modal&&isPanelOpen(modal))||pages[0];
+    bar.style.setProperty('--tab',pages.indexOf(page));
     for(const [id] of pages)$(id).setAttribute('aria-current',id===page[0]?'page':'false');
     scroller=page[3]?$(page[3]).querySelector('.sheet'):$('saleScroll');
     showNav();
@@ -191,6 +191,20 @@
       addLinePhoto(row.querySelector('.line-meta'),byId.get(row.dataset.id));
     }
   }
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  function pulse(el,enter=false){
+    if(reduce.matches||!el?.animate)return;
+    const start=enter?{opacity:.4,transform:'translateY(6px)'}:{opacity:.64,transform:'translateY(2px)'};
+    el.animate([start,{opacity:1,transform:'none'}],{duration:enter?210:155,easing:'ease-out'});
+  }
+  let savedTimer;
+  function saved(){
+    const btn=$('saveBtn');
+    clearTimeout(savedTimer);
+    btn.classList.add('done');
+    pulse(btn);
+    savedTimer=setTimeout(()=>btn.classList.remove('done'),1200);
+  }
   function lineTools(wrap,item){
     const row=wrap.querySelector('.row'),sum=row.querySelector('.sum'),bar=document.createElement('div');
     bar.className='line-meta';
@@ -206,6 +220,7 @@
         if(n===null||n+step<0)return;
         input.value=String(Math.round((n+step)*1000)/1000).replace('.',',');
         input.dispatchEvent(new Event('input',{bubbles:true}));
+        pulse(input);
       };
       bar.append(b);
     }
@@ -224,6 +239,12 @@
   setView();
   $('stockView').onchange=()=>{setView();safeSet('jaan-stock-view',$('stockView').value)};
   $('stockFilter').onchange=renderWarehouse;
+  $('whZero').onclick=()=>{
+    warehouseCategory='Все';warehouseSubcategory='';$('warehouseSearch').value='';
+    $('stockFilter').value=$('stockFilter').value==='zero'?'all':'zero';
+    renderWarehouse();
+    $('warehouseList').scrollIntoView({block:'start'});
+  };
   function stockFilter(p){
     return $('stockFilter').value==='zero'?productTotal(p)===0:$('stockFilter').value!=='low'||p.variants.some(v=>v.qty>0&&v.qty<=p.minStock);
   }
@@ -322,7 +343,6 @@
     box.firstElementChild.insertAdjacentHTML('afterend',`<div class="client-extras"><button id="clientPrices" class="secondary">Особые цены</button>
     <div class="j-pair"><button id="newForClient" class="primary">Новая продажа</button><button id="repeatForClient" class="secondary" ${st.last?'':'disabled'}>Повторить заказ</button></div>
     ${phone?`<div class="j-pair"><a href="tel:${phone}">Позвонить</a><a href="sms:${phone}">Написать</a></div>`:''}
-    ${c.rebate?`<p>Скидка на новые позиции · ${c.rebate}%</p>`:''}
     ${top?`<div class="j-help">Частые покупки<br>${top}</div>`:''}</div>`);
     $('clientPrices').onclick=()=>pricesFor(c);
     $('newForClient').onclick=()=>repeat(c,{items:[{name:'',qty:'',price:''}]});
@@ -349,5 +369,5 @@
     };
   }
   $('draftBtn').onclick=()=>{more.close();drawDrafts();drafts.showModal()};
-  window.JaanUI={script,iOS,canShare,download,share,price,lineTools,refreshLinePhotos,stockFilter,warehouseSearch,clientTools};
+  window.JaanUI={pulse,saved,script,iOS,canShare,download,share,price,lineTools,refreshLinePhotos,stockFilter,warehouseSearch,clientTools};
 })();

@@ -1,33 +1,33 @@
-const CACHE_PREFIX='jaan-v13-0-2-';
+const CACHE_PREFIX='jaan-v13-1-0-';
 const scope=new URL(self.registration.scope);
 const scopeKey=encodeURIComponent(scope.pathname);
 const CACHE=CACHE_PREFIX+scopeKey;
-const ASSETS=['./mobile.css','./workspace.js','./labels.js','./scan.js','./reports.js','./vendor/zxing-browser.min.js','./vendor/JsBarcode.code128.min.js','./viewport.js','./vault-cloud.js','./app-display.js','./','./app.html','./app-gate.js','./app-security.js','./vault-crypto.js','./vault-store.js','./vault-shell.js','./vault.css?v=13.0.2','./icon-ios27-180.png','./icon-ios27-192.png','./icon-ios27-512.png','./index.html','./manifest.webmanifest','./icon.svg','./catalog-pdf.js','./warehouse-excel.js','./warehouse-excel-worker.js','./warehouse-excel-ui.js','./vendor/xlsx.mini.min.js','./vendor/pdf-lib.min.js','./vendor/fontkit.umd.min.js','./fonts/LiberationSans-Regular.ttf','./fonts/LiberationSans-Bold.ttf'];
+const ASSETS=['./mobile.css','./workspace.js','./labels.js','./scan.js','./reports.js','./vendor/zxing-browser.min.js','./vendor/JsBarcode.code128.min.js','./viewport.js','./vault-cloud.js','./app-display.js','./','./app.html','./app-gate.js','./app-security.js','./vault-crypto.js','./vault-store.js','./vault-shell.js','./vault.css?v=13.1.0','./icon-ios27-180.png','./icon-ios27-192.png','./icon-ios27-512.png','./index.html','./manifest.webmanifest','./icon.svg','./catalog-pdf.js','./warehouse-excel.js','./warehouse-excel-worker.js','./warehouse-excel-ui.js','./vendor/xlsx.mini.min.js','./vendor/pdf-lib.min.js','./vendor/fontkit.umd.min.js','./fonts/LiberationSans-Regular.ttf','./fonts/LiberationSans-Bold.ttf'];
 // Generated for each release by .github/tools/offline.py. Keep inside the worker
 // so a changed asset also changes the worker script seen by installed browsers.
 const INTEGRITY={
-  "./mobile.css": "sha256-dx48VByeU/COxD2InkmisUhvbrSnwdCmO2ccX4S2RoY=",
-  "./workspace.js": "sha256-9BQ5Ek/scdq21L6j6Rxpyobq88X2GsNY+XWKXbMWryk=",
-  "./labels.js": "sha256-IRR17kistxg3SwG9lt2i4QDmeaHmtyikfA0z+UP6+Ko=",
-  "./scan.js": "sha256-m3CEIuW+JVIK6PSkTG29PRHbpNIDWb2osHp6AB8JoqQ=",
-  "./reports.js": "sha256-69wfNlgJfbuloQUvnDSvg07HZvp9Ue5rgtyGyjrVNOo=",
+  "./mobile.css": "sha256-uCwmbvMhPNvxdcLRS1qTRFhV2zh8tG2GyKKrGTbnprE=",
+  "./workspace.js": "sha256-gMwnGiPykr2r84He2YPOvlP6vAY5WNnyqlAb4fMJ5xE=",
+  "./labels.js": "sha256-Gd2OhaYQpehUgPliSbv+0weB2ki0Y6kPtzBygZpSOOs=",
+  "./scan.js": "sha256-OO8fYHkD2ReHgzDJTzJ8cdtqjgr0GLKDUZhsRt7f578=",
+  "./reports.js": "sha256-vFmAWFnrmdTM0SaT3ppAlcgZYDok/cScp0lcPsuIGJo=",
   "./vendor/zxing-browser.min.js": "sha256-ta09+SBzjKety3RQjX5raluQJJk/uaDHAtoa2JZOygc=",
   "./vendor/JsBarcode.code128.min.js": "sha256-6GrLSCRI1LLaq6IguMbHu7DZU80euyWKqvRTjwuxkrg=",
   "./viewport.js": "sha256-r7AohJ53JFVWS+G5yVz/YJHPEBzsJnwovNs52YHyoAQ=",
   "./vault-cloud.js": "sha256-bSqGjabYHgfgYir4j6tfkQZTbeUpA7Clgz+U+bipYPo=",
   "./app-display.js": "sha256-2CctQA2r9szqujtWRf1efQ5w4I99EiL15eVASygcSvk=",
-  "./": "sha256-JE1HMqy0dBhA7dUvhDdWBF1CCglCwDcVh21H+WIheNI=",
-  "./app.html": "sha256-lfiFWPMrKzrzBBQ05n862nutCmeV/jM4gBbbSXS6Lcw=",
+  "./": "sha256-8bFNFgJi+dyMPW5WuSGpYUbbeAFin+z0+GYH7aA/ggg=",
+  "./app.html": "sha256-1TiI2J29WBcmiCEWcuZI6Qko9aNc2Jds/pJXBIzW22k=",
   "./app-gate.js": "sha256-zg1my+3/rQDQI1BzaUt24pR219i8Ccw/Cibp+joUwlw=",
   "./app-security.js": "sha256-W3PpN9WHh96H0IL9+pExGVyPbZsjQEMFcE70G0K7lp8=",
   "./vault-crypto.js": "sha256-yaDhtpHgHEmR8DTTSnI10EYxiO/Y0q1QYS+UaUfdmSs=",
-  "./vault-store.js": "sha256-P/37ce0DIXmv9hqHepHrm3E6bb6WLufQjmONsxhQxOg=",
+  "./vault-store.js": "sha256-2rLXVmUPj66U68e8Ffh8HJApzyrNy0k1AJ/b5vO1nsU=",
   "./vault-shell.js": "sha256-j2kfCdPdAGSJLXytSgwaaHvJOzkCtgMSmFuX8MX6QaU=",
-  "./vault.css?v=13.0.2": "sha256-Xs0pUxL2GcX+cLsDJpD9Lkkp0KyOR+m7Zw0zSKiXBLk=",
+  "./vault.css?v=13.1.0": "sha256-Xs0pUxL2GcX+cLsDJpD9Lkkp0KyOR+m7Zw0zSKiXBLk=",
   "./icon-ios27-180.png": "sha256-EI7ADozi0euMs2pujD8Emy0uYIYdfCYMMteysSWUAZU=",
   "./icon-ios27-192.png": "sha256-TJ2wIPTHx2vOrB0/gEYPQ0PjhgNPRLFbivF1zzpcMb0=",
   "./icon-ios27-512.png": "sha256-QBF6AutyTpuNainCnGj1x4DqfrSZeW1vs73gESJAzHg=",
-  "./index.html": "sha256-JE1HMqy0dBhA7dUvhDdWBF1CCglCwDcVh21H+WIheNI=",
+  "./index.html": "sha256-8bFNFgJi+dyMPW5WuSGpYUbbeAFin+z0+GYH7aA/ggg=",
   "./manifest.webmanifest": "sha256-KQyqjo8nHEbAR1X2LvGH5YDAkPN/IUJlvQ9QoW5Sg7w=",
   "./icon.svg": "sha256-xAFQv7Z26ygwgTe1yGHErCgMEhlQBapvxPUSNOYUXkI=",
   "./catalog-pdf.js": "sha256-78nRbN8rGB2BGyy+rR6clPja/qyixabB12/8duljEpA=",

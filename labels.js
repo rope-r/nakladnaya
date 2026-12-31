@@ -41,10 +41,8 @@
     <p class="j-help" id="labelInfo" role="status"></p>
     <div id="labelProof"><canvas id="labelImage"></canvas></div>
     <div id="labelPrinter">
-      <button class="primary" id="labelPrint">Открыть PDF для 4Barcode</button>
-      <p class="j-help" id="labelPrintHint"></p>
+      <button class="primary" id="labelPrint">Открыть PDF</button>
     </div>
-    <p class="j-help" id="labelHint"></p>
     <div class="j-pair"><button id="labelShare" class="secondary">Поделиться PDF</button><button id="labelAlt" class="secondary">Поделиться PNG</button></div>
     <button id="labelDownload" class="j-link">Скачать PDF</button></div>`;
   document.body.append(dialog);
@@ -223,8 +221,6 @@
       if(run!==seq)return;
       const canvas=draw(rows,cfg);
       $('labelProof').hidden=false;
-      $('labelHint').textContent=cfg.thermal?`В 4Barcode укажите ${cfg.width} × ${cfg.height} мм и масштаб 100 %. ${cfg.parts===2?'Разрежьте по меткам посередине.':''}`:
-        `А4 · ${cfg.cols} × ${cfg.rows} ячеек · ${cfg.copies} шт. · листов ${cfg.pages}. Печатайте в масштабе 100 %.`;
       if(bind){message('Проверьте код и сохраните его в карточке товара перед печатью.');return}
       const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
       if(run!==seq)return;
@@ -250,14 +246,10 @@
         // Safari's document viewer shares a PDF differently from Web Share.
         // Use an inline PDF Blob without a download filename, never a public upload.
         files.url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
-        files.combined=!!(JaanUI.iOS&&navigator.canShare&&JaanUI.canShare({url:files.url,files:[files.pdf]}));
-        $('labelPrint').textContent=files.combined?'Поделиться для 4Barcode':'Открыть PDF для 4Barcode';
-        $('labelPrintHint').textContent=files.combined?'В меню «Поделиться» выберите 4Barcode.':
-          'В открытом PDF нажмите «Поделиться» → 4Barcode. Если приложения нет в списке, попробуйте «Поделиться PNG».';
       }
       for(const k of Object.keys(sizes[mode]))sizes[mode][k]=cfg[k];
       safeSet(settingsKey,JSON.stringify(sizes));
-      message(cfg.thermal?`PDF · ${cfg.width} × ${cfg.height} мм${cfg.parts===2?' · 2 по '+cfg.width+' × '+cfg.height/2+' мм':''}`:'Образец одной этикетки');
+      message(cfg.thermal?`PDF · ${cfg.width} × ${cfg.height} мм${cfg.parts===2?' · 2 по '+cfg.width+' × '+cfg.height/2+' мм':''}`:`А4 · ${cfg.cols} × ${cfg.rows} · ${cfg.copies} шт. · листов ${cfg.pages}`);
       actions(false);
     }catch(error){if(run===seq)message(error.message||'Ошибка подготовки файла.')}
   }
@@ -269,14 +261,12 @@
     if(files?.url)URL.revokeObjectURL(files.url);
     files=null;
     actions(true);
-    $('labelPrintHint').textContent='';
   }
   function changed(){
     discard();
     $('lp1').hidden=parts()!==2;
     $('lp0').querySelector('strong').textContent=parts()===2?'Верхняя половина':'Товар и вариант';
     $('labelProof').hidden=$('labelBind').hidden=true;
-    $('labelHint').textContent='';
     message('Подготовка этикетки…');
     const run=++seq;
     timer=setTimeout(()=>generate(run),150);
@@ -288,11 +278,11 @@
     }
     return true;
   }
-  async function share(kind,url){
+  async function share(kind){
     if(!ready())return;
     const current=files;
     actions(true);
-    try{await JaanUI.share(current[kind],text=>{if(files===current)message(text)},url)}
+    try{await JaanUI.share(current[kind],text=>{if(files===current)message(text)})}
     finally{if(files===current)actions(false)}
   }
   $('labelClose').onclick=()=>dialog.close();
@@ -310,7 +300,6 @@
   $('labelBind').onclick=saveCodes;
   $('labelPrint').onclick=()=>{
     if(!ready()||!files.url)return;
-    if(files.combined)return share('pdf',files.url);
     // Keep this synchronous with the tap. WebKit only accepts HTTP(S)
     // URLs in navigator.share, so use the browser's own PDF share button.
     const link=document.createElement('a');

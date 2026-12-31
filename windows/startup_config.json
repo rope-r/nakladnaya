@@ -1,0 +1,5 @@
+{
+  "router_host": "192.168.31.1",
+  "wait_seconds": 120,
+  "reboot_enabled": false
+}

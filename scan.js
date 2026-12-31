@@ -116,6 +116,7 @@
       try{add(p,v)}catch(e){status(e.message);return}
       const count=items.filter(i=>i.productId===p.id&&i.variantId===v.id).reduce((n,i)=>n+parseNum(i.qty),0);
       status('✓ '+p.name+' · '+v.color+' · в накладной '+count+' шт.');
+      JaanUI.pulse($('scanStatus'),true);
       navigator.vibrate?.(45);
       $('scanAgain').hidden=false;
       $('scanAgain').onclick=()=>handle(code);

@@ -77,14 +77,29 @@
     if(period==='week')from.setDate(from.getDate()-6);
     if(period==='month')from.setDate(1);
     const start=period==='all'?'':localDay(from);
+    // Compare equal calendar windows, including across DST and month boundaries.
+    const days=period==='month'?now.getDate():period==='week'?7:1;
+    const back=n=>localDay(new Date(now.getFullYear(),now.getMonth(),now.getDate()-n));
+    const prior=back(days*2-1),daily=new Map();
+    const plotDays=period==='all'?30:days<2?7:days;
+    for(let i=plotDays-1;i>=0;i--)daily.set(back(i),0);
+    let previous=0;
     const includes=day=>day&&day>=start&&day<=today;
     let sales=0,count=0,base=0,unknown=0,estimated=0,units=0;
     const groups=new Map(),clients=new Map(),products=new Map();
     function add(map,key,amount){map.set(key,(map.get(key)||0)+amount)}
     for(const inv of history){
       const date=invDate(inv);
-      if(!date||!includes(localDay(date)))continue;
-      const amount=cents(invoiceAmount(inv)),gross=totalOf(inv.items);
+      if(!date)continue;
+      const day=localDay(date);
+      if(day>today)continue;
+      const amount=cents(invoiceAmount(inv));
+      if(daily.has(day))add(daily,day,amount);
+      if(day<start){
+        if(day>=prior)previous+=amount;
+        continue;
+      }
+      const gross=totalOf(inv.items);
       sales+=amount;count++;
       add(clients,inv.customer||'Без имени',amount);
       let allocated=0;
@@ -114,15 +129,36 @@
     ];
     const note=unknown?`Без себестоимости: ${unknown} строк. Прибыль и маржа за период не рассчитаны.`:
       estimated?'Прибыль оценочная. Для части закупок использован сохранённый курс на дату расчёта.':'Выручка учитывает скидки и продажи в долг. Оплата долгов не считается повторной продажей.';
-    return {start,today,metrics,expenses,sales,count,note,groups,clients,products};
+    return {start,today,daily,days,previous,metrics,expenses,sales,count,note,groups,clients,products};
   }
   function rank(title,map){
     const rows=[...map].sort((a,b)=>b[1]-a[1]).slice(0,5);
     if(!rows.length)return '';
     return `<div class="report-box"><h3>${title}</h3>${rows.map(([name,n])=>`<div class="j-between"><span>${esc(name)}</span><b>${money(n/100)}</b></div>${n>0?`<meter min="0" max="${rows[0][1]}" value="${n}"></meter>`:''}`).join('')}</div>`;
   }
+  function valuation(){
+    let frozen=0,missing=0,zero=0;
+    for(const p of warehouse){
+      const qty=productTotal(p),value=cost(p);
+      if(!qty)zero++;
+      else if(value)frozen+=cents(value*qty);
+      else missing++;
+    }
+    return {frozen,missing,zero};
+  }
+  const stockForms=new Intl.PluralRules('ru');
+  function stockSummary(){
+    const {frozen,missing,zero}=valuation();
+    const pluralForm=(n,one,few,many)=>({one,few,many})[stockForms.select(n)]||many;
+    $('whZeroCount').textContent=zero;
+    $('whZeroCount').nextElementSibling.textContent=pluralForm(zero,'товар','товара','товаров');
+    $('whLowCount').nextElementSibling.textContent=pluralForm(Number($('whLowCount').textContent),'вариант','варианта','вариантов');
+    $('whZero').setAttribute('aria-pressed',$('stockFilter').value==='zero');
+    $('whValue').textContent=missing&&!frozen?'—':money(frozen/100);
+    $('whMissing').textContent=missing?'Без себестоимости · '+missing+' из '+(warehouse.length-zero):'';
+  }
   function inventory(){
-    let frozen=0,missing=0;
+    const {frozen,missing}=valuation();
     const sold=new Map(),last=new Map();
     const since=new Date();since.setDate(since.getDate()-29);
     const start=localDay(since);
@@ -137,23 +173,36 @@
     }
     const slow=[],supply=[];
     for(const p of warehouse){
-      const qty=productTotal(p),value=cost(p);
+      const qty=productTotal(p);
       if(!qty)continue;
-      if(value)frozen+=cents(value*qty);else missing++;
       const date=last.get(p.id)||new Date(p.createdAt);
       const age=Math.floor((Date.now()-date)/86400000);
       if(age>=30)slow.push({p,n:age});
       if(sold.get(p.id))supply.push({p,n:Math.floor(qty*30/sold.get(p.id))});
     }
     const rows=arr=>arr.slice(0,8).map(({p,n})=>`<div class="j-between"><span>${esc(p.name)} · ${esc(p.sku)}</span><b>${n} дн.</b></div>`).join('')||'<p class="j-help">Нет данных</p>';
-    $('reportStock').innerHTML=`<div class="report-box"><h3>Остатки по себестоимости</h3><b>${money(frozen/100)} BYN</b><p class="j-help">На сегодня · без стоимости ещё ${missing} товаров</p></div>
+    $('reportStock').innerHTML=`<div class="report-box"><h3>Остатки по себестоимости</h3><b>${missing&&!frozen?'—':money(frozen/100)+' BYN'}</b><p class="j-help">На сегодня${missing?' · без себестоимости · '+missing:''}</p></div>
       <div class="report-box"><h3>На сколько хватит товара</h3><p class="j-help">По продажам за 30 дней</p>${rows(supply.sort((a,b)=>a.n-b.n))}</div>
       <div class="report-box"><h3>Без продаж от 30 дней</h3>${rows(slow.sort((a,b)=>b.n-a.n))}</div>`;
+  }
+  function revenueCard(s){
+    const values=[...s.daily.values()],max=Math.max(...values);
+    const points=values.map((v,i)=>[4+112*i/(values.length-1),44-39*v/(max||1)]);
+    const [x,y]=points.at(-1);
+    const short=day=>day.slice(8)+'.'+day.slice(5,7);
+    const chart=max>0?`<div class="trend"><svg viewBox="0 0 120 50" role="img" aria-label="Выручка по дням в BYN. ${values.map(v=>money(v/100)).join(' · ')}">
+      <path d="M4 44H116" stroke="#ffffff40" stroke-dasharray="2 3"/>
+      <polyline points="${points.join(' ')}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+      <circle cx="${x}" cy="${y}" r="3.5" fill="currentColor"/></svg><small>${short(s.daily.keys().next().value)} – ${short(s.today)}</small></div>`:'';
+    const delta=s.sales-s.previous;
+    const compare=s.days===1?'за вчера · '+money(s.previous/100)+' BYN':`к предыдущим ${s.days} дн.`;
+    const change=!s.start?'':`<small class="delta">${delta>0?'+':''}${money(delta/100)} BYN · ${compare}</small>`;
+    return `<div class="report-hero tile-main"><div><span>Выручка · BYN</span><strong>${money(s.sales/100)}</strong>${s.count} ${pluralInvoice(s.count)}</div>${chart}${change}</div>`;
   }
   function renderReport(){
     const s=summary();
     for(const b of $('reportPeriod').children)b.classList.toggle('active',b.dataset.period===period);
-    $('reportBody').innerHTML=`<div class="report-hero"><small>Выручка · BYN</small><strong>${money(s.sales/100)}</strong>${s.count} ${pluralInvoice(s.count)}</div>
+    $('reportBody').innerHTML=`${revenueCard(s)}
       <div class="report-grid">${s.metrics.map(([label,value])=>`<div><span class="j-help">${label}</span><b>${value}</b></div>`).join('')}</div>
       <p class="j-help" style="margin-top:10px">${s.note}</p>
       ${rank('Выручка по категориям',s.groups)}${rank('Клиенты по выручке',s.clients)}${rank('Прибыль товаров с известной стоимостью',s.products)}`;
@@ -237,5 +286,5 @@
     const id=e.target.dataset.expense;
     if(id&&confirm('Удалить расход из отчётов?'))write(readExpenses().filter(x=>x.id!==id));
   };
-  window.JaanReports={open,close,renderReport,summary,snapshot,resetReceipt,receive};
+  window.JaanReports={stockSummary,open,close,renderReport,summary,snapshot,resetReceipt,receive};
 })();
