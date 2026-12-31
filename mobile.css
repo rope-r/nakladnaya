@@ -29,10 +29,18 @@
 .line-meta .sum{margin:0;flex:1;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
 .line-meta button,.ve-read{color:var(--accent);font-size:20px;line-height:1;background:var(--tint);border-radius:10px;width:40px;height:36px;padding:0}
 .line-photo.product-photo{width:38px;height:38px}
-/* Keep the fixed layer out of the transformed scrolling layers in WebKit.
-   The anchor never moves. Only its inner surface animates. */
+/* Keep the frame itself stationary even while iOS presents a document.
+   Each page owns its scroll position. The nav is a sibling of the scrollers,
+   anchored to the body rather than the browser's transient visual viewport. */
+@media screen{
+  html,body{height:100%;overflow:hidden}
+  body{position:relative;overflow:clip}
+  #saleScroll{height:100%;overflow:auto;overscroll-behavior:contain}
+  body:has(.modal.show,dialog[open],.print-choice.show,.catalog-preview-open) #saleScroll{overflow:hidden}
+  .modal,.print-choice{position:absolute}
+}
 #mobileNav{
-  position:fixed;left:var(--nav-inset);right:var(--nav-inset);bottom:var(--nav-bottom);
+  position:absolute;left:var(--nav-inset);right:var(--nav-inset);bottom:var(--nav-bottom);
   max-width:560px;height:var(--nav-height);margin-inline:auto;z-index:11;
 }
 .nav-bar{
@@ -49,7 +57,7 @@
 html[data-keyboard] #mobileNav{visibility:hidden}
 html.j-dark{--nav-surface:rgba(28,38,53,.98);--nav-active:#0c192a;--nav-edge:#ffffff20;--nav-active-ink:#6ebaff}
 .nav-action svg,.j-inline svg,#saleDock svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#saleDock{position:fixed;bottom:var(--dock-h);left:0;right:0;margin-inline:auto;max-width:760px;padding:10px var(--nav-inset);z-index:6;background:linear-gradient(transparent,var(--bg) 26%);transition:bottom .23s cubic-bezier(.22,.7,.25,1)}
+#saleDock{position:absolute;bottom:var(--dock-h);left:0;right:0;margin-inline:auto;max-width:760px;padding:10px var(--nav-inset);z-index:6;background:linear-gradient(transparent,var(--bg) 26%);transition:bottom .23s cubic-bezier(.22,.7,.25,1)}
 .nav-away #saleDock{bottom:var(--nav-bottom)}
 @media(prefers-reduced-motion:reduce){
   #saleDock,.nav-bar,.nav-action{transition:none}
@@ -68,7 +76,6 @@ html.j-dark{--nav-surface:rgba(28,38,53,.98);--nav-active:#0c192a;--nav-edge:#ff
 body:has(.modal.show:not(#warehouseModal,#customersModal,#historyModal,#reportsModal),#printChoice.show,#catalogPreview:not([hidden])) #mobileNav{display:none}
 body:has(.modal.show,#printChoice.show) #saleDock{visibility:hidden}
 body:has(#items .suggestions-open) #saleDock{visibility:hidden}
-body:has(.modal.show,dialog[open]){overflow:hidden}
 :is(#historyModal,#customersModal,#reportsModal,#warehouseModal)>.sheet{padding-bottom:calc(var(--dock-h) + 22px);scroll-padding-bottom:calc(var(--dock-h) + 22px)}
 @media(max-width:760px){
  :is(#historyModal,#customersModal,#reportsModal)>.sheet{height:100%;max-height:none;align-self:stretch;border-radius:0;padding-top:calc(12px + var(--jaan-safe-top,0px))}
@@ -108,6 +115,9 @@ input,select,button{font-family:inherit}
 #moreDialog .sort-controls button{padding:10px}
 .label-pick{background:var(--raised);border:1px solid var(--line);padding:12px;border-radius:15px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr);font-size:14px}
 .label-pick .j-inline button{font-size:13px;color:var(--link);background:var(--tint);border:none}
+#labelPrinter{display:grid;gap:8px}
+#labelPrint{display:flex;justify-content:center;align-items:center;gap:8px}
+#labelPrint:before{content:"";width:20px;height:17px;border-block:2px solid currentColor;background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px 5px,transparent 5px 7px);background-clip:content-box;padding-block:2px}
 #labelProof{padding:12px;background:#dfe5ec;border-radius:15px}
 #labelImage{display:block;max-width:100%;max-height:310px;margin:auto;background:white;box-shadow:0 2px 6px #1529491a}
 #labelInfo,#scanStatus{font-size:15px;color:var(--text);font-weight:600}

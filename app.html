@@ -163,8 +163,9 @@
 <link rel="stylesheet" href="mobile.css">
 </head>
 <body>
+  <div id="saleScroll">
   <main class="app">
-    <div class="top"><div><div class="title">Накладная <small style="font-size:10px;color:#6b7280;font-weight:400">v13.0.1</small></div><div class="sub sale-date-text" id="currentDate"><span id="currentDateText"></span><input class="sale-date-input" type="date" id="saleDateInput" aria-label="Дата продажи"></div></div><div class="top-actions">
+    <div class="top"><div><div class="title">Накладная <small style="font-size:10px;color:#6b7280;font-weight:400">v13.0.2</small></div><div class="sub sale-date-text" id="currentDate"><span id="currentDateText"></span><input class="sale-date-input" type="date" id="saleDateInput" aria-label="Дата продажи"></div></div><div class="top-actions">
       <button class="icon-btn cloud-btn" id="cloudBtn" aria-label="Облачная синхронизация" title="Облачная синхронизация"><svg viewBox="0 0 24 24"><path d="M17.5 19H7a5 5 0 1 1 1.1-9.88A7 7 0 0 1 21 12.5 3.5 3.5 0 0 1 17.5 19z"/><path d="M12 12v7M9 15l3-3 3 3"/></svg></button>
       <button class="icon-btn" id="saveBtn" aria-label="Сохранить накладную" title="Сохранить накладную"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg></button>
       <button class="icon-btn" id="printBtn" aria-label="Печать" title="Печать накладной"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg></button>
@@ -188,6 +189,7 @@
     </section>
     <div class="shop-info">Jaan<br>пав.609, 12 ряд</div>
   </main>
+  </div>
 
   <div class="modal" id="historyModal" aria-hidden="true"><div class="sheet"><div class="sheet-head"><div class="sheet-title">История накладных</div><button class="close" id="closeHistory">Закрыть</button></div><div class="search-wrap"><input id="historySearch" placeholder="Поиск по имени, дате, товару или комментарию" autocomplete="off" /></div><div class="history-list" id="historyList"></div></div></div>
   <div class="modal" id="commentModal" aria-hidden="true"><div class="sheet"><div class="sheet-head"><div class="sheet-title">Комментарий</div><button class="close" id="closeComment">Закрыть</button></div><div class="quick-chips" id="quickCommentChips"><button class="quick-chip" data-text="Самовывоз">Самовывоз</button><button class="quick-chip" data-text="Доставка">Доставка</button><button class="quick-chip" data-text="Оплатит позже">Оплатит позже</button><button class="quick-chip" data-text="Долг">Долг</button><button class="quick-chip" data-text="Скидка">Скидка</button></div><textarea class="comment-area" id="commentText" placeholder="Например: оплатит завтра, скидка, заберёт вечером…"></textarea><div class="comment-actions"><button class="secondary" id="clearComment">Очистить</button><button class="primary" id="saveComment">Готово</button></div></div></div>
@@ -314,7 +316,7 @@
 <script src="catalog-pdf.js"></script>
 <script src="warehouse-excel.js"></script>
 <script>
-const APP_VERSION='13.0.1';
+const APP_VERSION='13.0.2';
 const STORAGE_KEY='invoice-calc-items-v1';
 const NAME_KEY='invoice-calc-customer-v1';
 const HISTORY_KEY='invoice-calc-history-v1';
@@ -1957,7 +1959,7 @@ function openLinkedInvoice(id){
   items=(inv.items||[]).map(i=>({...i,id:uid(),packed:!!i.packed}));
   if(!items.length)items=[{id:uid(),name:'',qty:'',price:'',packed:false}];
   syncExtraInputs();updateCommentButton();render();
-  window.scrollTo(0,0);
+  document.getElementById('saleScroll').scrollTo(0,0);
   toast('Режим редактирования накладной');
 }
 function openRangeCalendar(){rangeDraftStart=historyRangeStart;rangeDraftEnd=historyRangeEnd;const base=rangeDraftStart?new Date(rangeDraftStart+'T12:00:00'):new Date();rangeCalendarMonth=new Date(base.getFullYear(),base.getMonth(),1);renderRangeCalendar();const m=document.getElementById('rangeCalendarModal');m.classList.add('show');m.setAttribute('aria-hidden','false')}

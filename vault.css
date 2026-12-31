@@ -1,5 +1,5 @@
 :root {
- font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Segoe UI",sans-serif;
+ font-family:system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue","Segoe UI",sans-serif;
  color-scheme:dark;background:#000;color:#fff;
  --jaan-env-top:env(safe-area-inset-top,0px);
  --jaan-env-bottom:env(safe-area-inset-bottom,0px);
@@ -12,19 +12,25 @@
 }
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#000}body{min-height:100svh}button,input,textarea,select{font:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:3px solid #78b5ff;outline-offset:3px}[hidden]{display:none!important}
 #calculator{position:relative;width:100%;max-width:430px;height:100dvh;margin:0 auto;padding:max(var(--calc-safe-top),12px) 16px calc(var(--calc-safe-bottom) + 28px);display:flex;flex-direction:column;overflow:hidden;isolation:isolate}
+/* Standalone iOS can already reserve the entire status bar above the web view. */
+@media(display-mode:standalone) and (min-height:601px){
+ #calculator{padding-top:var(--calc-safe-top)}
+}
 .calc-top{display:flex;align-items:center;justify-content:space-between;flex:none;height:44px}
 .calc-top button{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;color:#f5f5f5;background:linear-gradient(160deg,#191919,#111);box-shadow:inset 0 1px 1px #ffffff27,inset 0 -1px 1px #ffffff20;touch-action:manipulation}
 .calc-top svg{width:26px;height:26px;display:block}.calc-top button:active{background:#353535}
-.calc-display{flex:1 1 auto;min-height:80px;display:flex;flex-direction:column;justify-content:flex-end;text-align:right;padding:0 1px 18px;overflow:hidden}
+.calc-display{flex:1 1 auto;min-height:80px;display:flex;flex-direction:column;justify-content:flex-end;text-align:right;padding:0 1px 10px;overflow:hidden}
 #expression{min-height:0;color:#8f8f8f;font-size:18px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:5px}#expression:empty{display:none}
-#display{display:block;flex:none;width:100%;font-size:var(--calc-display-font);font-weight:300;line-height:1.15;letter-spacing:-1.5px;font-variant-numeric:lining-nums;white-space:nowrap;overflow:hidden;text-align:right}
+#display{display:block;flex:none;width:100%;font-size:var(--calc-display-font);font-weight:400;line-height:1.15;letter-spacing:-.7px;font-variant-numeric:lining-nums;white-space:nowrap;overflow:hidden;text-align:right}
 .calc-keys{flex:none;align-self:center;display:grid;grid-template-columns:repeat(4,var(--calc-key-size));gap:var(--calc-gap);width:max-content}
-.calc-keys button{display:grid;place-items:center;width:var(--calc-key-size);height:var(--calc-key-size);padding:0;border:0;border-radius:50%;background:#292929;color:#fff;font-size:calc(var(--calc-key-size)*.435);font-weight:400;line-height:1;box-shadow:inset 0 1px 1px #ffffff38,inset 0 -1px 1px #ffffff22;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:background-color .12s ease,box-shadow .12s ease}
-.calc-keys button:active{background:#747474;box-shadow:inset 0 1px 1px #ffffff48,inset 0 -1px 1px #ffffff2b}
-.calc-keys .utility{background:#595959}.calc-keys .utility:active{background:#999}
-.calc-keys .operator{background:#f79c2c;box-shadow:inset 0 1px 1px #fff2a485,inset 0 -1px 1px #ffd94ab8}
-.calc-keys .operator:active{background:#fac077}.calc-keys .selected{background:#fff;color:#f79c2c}
-.calc-keys .zero{grid-column:auto;border-radius:50%}.calc-keys svg{width:52%;height:52%;display:block;overflow:visible}.calc-keys .backspace svg{width:48%;height:48%}.calc-keys .decimal span{transform:translateY(1px)}
+.calc-keys button{display:grid;place-items:center;width:var(--calc-key-size);height:var(--calc-key-size);padding:0;border:0;border-radius:50%;--face:#2a2a2a;--lit:#606060;background:var(--face);color:#fff;font-size:calc(var(--calc-key-size)*.428);font-weight:400;line-height:1;box-shadow:inset 0 1px 1px #ffffff38,inset 0 -1px 1px #ffffff22;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:relative;appearance:none}
+.calc-keys .utility{--face:#585858;--lit:#9a9a9a}
+.calc-keys [data-key="%"]{font-size:calc(var(--calc-key-size)*.51)}
+.calc-keys .operator{--face:#ff9000;--lit:#ffc067;box-shadow:inset 0 1px 1px #fff3a477,inset 0 -1px 1px #ffd94aa6}
+.calc-keys .selected{--face:#fff;--lit:#ffe1b5;color:#ff9000}
+.calc-keys button:active{z-index:1}
+@media(prefers-reduced-motion:reduce){.calc-keys button:active{background:var(--lit)}}
+.calc-keys .zero{grid-column:auto;border-radius:50%}.calc-keys svg{width:52%;height:52%;display:block;overflow:visible}.calc-keys .backspace svg{width:54%;height:54%}.calc-keys .decimal span{transform:translateY(4px)}
 #vaultStatus{position:absolute;bottom:calc(var(--calc-safe-bottom) + 4px);left:12px;right:12px;z-index:1;margin:0;border-radius:8px;background:#191919ed;padding:5px 7px;font-size:11px;line-height:1.3;text-align:center;color:#d0d0d0}#vaultStatus:empty{display:none}
 html[data-screen="app"],html[data-screen="app"] body {
  height:100%;
@@ -35,7 +41,7 @@ html[data-screen="app"],html[data-screen="app"] body {
  color-scheme:light;
 }
 #appHost {
- position:fixed;
+ position:absolute;
  inset:var(--jaan-viewport-top,0px) 0 0;
  height:var(--jaan-keyboard-height,auto);
  background:#f6f7f9;
@@ -45,4 +51,3 @@ dialog{width:min(94vw,440px);max-height:90svh;border:1px solid #454545;border-ra
 .calculation-history{display:grid;gap:8px}.history-entry{width:100%;padding:12px;border:1px solid #ffffff14;border-radius:13px;background:#292929;text-align:right;color:#fff}.history-entry span{display:block;color:#aaa;font-size:14px;overflow-wrap:anywhere}.history-entry strong{display:block;margin-top:5px;font-size:25px;font-weight:400;overflow-wrap:anywhere}.calc-mode-selected{margin:0;padding:12px 14px;border-radius:12px;background:#303030;color:#fff!important}.calc-mode-selected span{float:right;color:#f79c2c}
 @media(max-height:600px){#calculator{padding-top:max(var(--calc-safe-top),6px);padding-bottom:calc(var(--calc-safe-bottom) + 12px)}.calc-top{height:32px}.calc-top button{width:32px;height:32px}.calc-top svg{width:21px;height:21px}.calc-display{min-height:56px;padding-bottom:8px}#expression{font-size:12px;line-height:1.2;margin-bottom:2px}}
 dialog{max-height:calc(var(--jaan-keyboard-height,100dvh) - var(--jaan-safe-top,0px) - var(--jaan-safe-bottom,0px) - 24px)}
-@media(prefers-reduced-motion:reduce){.calc-keys button{transition:none}}

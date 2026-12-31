@@ -40,9 +40,13 @@
     <button class="primary" id="labelBind" hidden>Сохранить коды товаров</button>
     <p class="j-help" id="labelInfo" role="status"></p>
     <div id="labelProof"><canvas id="labelImage"></canvas></div>
+    <div id="labelPrinter">
+      <button class="primary" id="labelPrint">Открыть PDF для 4Barcode</button>
+      <p class="j-help" id="labelPrintHint"></p>
+    </div>
     <p class="j-help" id="labelHint"></p>
-    <div class="j-pair"><button id="labelDownload" class="secondary">Скачать PDF</button><button id="labelShare" class="primary">Поделиться</button></div>
-    <button id="labelAlt" class="secondary">Поделиться PNG</button></div>`;
+    <div class="j-pair"><button id="labelShare" class="secondary">Поделиться PDF</button><button id="labelAlt" class="secondary">Поделиться PNG</button></div>
+    <button id="labelDownload" class="j-link">Скачать PDF</button></div>`;
   document.body.append(dialog);
   const message=text=>$('labelInfo').textContent=text;
   let mode='thermal',entries=[],files=null,seq=0,timer,mirror=true;
@@ -54,6 +58,8 @@
     const cfg=sizes[mode];
     for(const [k,v] of Object.entries(cfg))$('label'+k[0].toUpperCase()+k.slice(1)).value=v;
     $('thermalOptions').hidden=mode!=='thermal';
+    $('labelPrinter').hidden=mode!=='thermal';
+    $('labelShare').classList.toggle('primary',mode==='sheet');
     $('sheetOptions').hidden=mode==='thermal';
     $('labelAlt').textContent=mode==='thermal'?'Поделиться PNG':'Печать А4 через JAAN';
     for(const button of $('labelModes').children)button.classList.toggle('active',button.dataset.mode===mode);
@@ -240,6 +246,15 @@
       if(run!==seq)return;
       const name='JAAN_'+(cfg.thermal?cfg.width+'x'+cfg.height:'A4')+'mm';
       files={pdf:new File([bytes],name+'.pdf',{type:'application/pdf'}),png:new File([png],name+'.png',{type:'image/png'}),rows};
+      if(cfg.thermal){
+        // Safari's document viewer shares a PDF differently from Web Share.
+        // Use an inline PDF Blob without a download filename, never a public upload.
+        files.url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+        files.combined=!!(JaanUI.iOS&&navigator.canShare&&JaanUI.canShare({url:files.url,files:[files.pdf]}));
+        $('labelPrint').textContent=files.combined?'Поделиться для 4Barcode':'Открыть PDF для 4Barcode';
+        $('labelPrintHint').textContent=files.combined?'В меню «Поделиться» выберите 4Barcode.':
+          'В открытом PDF нажмите «Поделиться» → 4Barcode. Если приложения нет в списке, попробуйте «Поделиться PNG».';
+      }
       for(const k of Object.keys(sizes[mode]))sizes[mode][k]=cfg[k];
       safeSet(settingsKey,JSON.stringify(sizes));
       message(cfg.thermal?`PDF · ${cfg.width} × ${cfg.height} мм${cfg.parts===2?' · 2 по '+cfg.width+' × '+cfg.height/2+' мм':''}`:'Образец одной этикетки');
@@ -247,11 +262,17 @@
     }catch(error){if(run===seq)message(error.message||'Ошибка подготовки файла.')}
   }
   function actions(disabled){
-    for(const id of ['labelDownload','labelShare','labelAlt'])$(id).disabled=disabled;
+    for(const id of ['labelDownload','labelShare','labelAlt','labelPrint'])$(id).disabled=disabled;
+  }
+  function discard(){
+    clearTimeout(timer);
+    if(files?.url)URL.revokeObjectURL(files.url);
+    files=null;
+    actions(true);
+    $('labelPrintHint').textContent='';
   }
   function changed(){
-    clearTimeout(timer);
-    files=null;actions(true);
+    discard();
     $('lp1').hidden=parts()!==2;
     $('lp0').querySelector('strong').textContent=parts()===2?'Верхняя половина':'Товар и вариант';
     $('labelProof').hidden=$('labelBind').hidden=true;
@@ -267,15 +288,15 @@
     }
     return true;
   }
-  async function share(kind){
+  async function share(kind,url){
     if(!ready())return;
     const current=files;
     actions(true);
-    try{await JaanUI.share(current[kind],text=>{if(files===current)message(text)})}
+    try{await JaanUI.share(current[kind],text=>{if(files===current)message(text)},url)}
     finally{if(files===current)actions(false)}
   }
   $('labelClose').onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>{clearTimeout(timer);seq++;files=null;entries=[]});
+  dialog.addEventListener('close',()=>{seq++;discard();entries=[]});
   $('labelModes').onclick=e=>{if(e.target.dataset.mode)showMode(e.target.dataset.mode)};
   $('labelRepeat').onclick=()=>{mirror=true;el('Search',1).value='';fill(1,selected(0));changed()};
   for(const i of [0,1]){
@@ -287,6 +308,19 @@
   }
   dialog.oninput=changed;
   $('labelBind').onclick=saveCodes;
+  $('labelPrint').onclick=()=>{
+    if(!ready()||!files.url)return;
+    if(files.combined)return share('pdf',files.url);
+    // Keep this synchronous with the tap. WebKit only accepts HTTP(S)
+    // URLs in navigator.share, so use the browser's own PDF share button.
+    const link=document.createElement('a');
+    link.href=files.url;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    dialog.append(link);
+    link.click();
+    link.remove();
+  };
   $('labelDownload').onclick=()=>{if(ready())JaanUI.download(files.pdf)};
   $('labelShare').onclick=()=>share('pdf');
   $('labelAlt').onclick=async()=>{

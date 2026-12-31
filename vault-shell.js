@@ -4,7 +4,7 @@
  let exists=false,busy=false,unlocked=false,locking=null,codeInMemory='',unlockAttempts=0,nextAttempt=0,idleTimer=null,dialogHandler=null,cloudPrompt=null,filePick=false,filePickTimer=null,filePickHidden=false;
  let current='0',left=null,operator=null,replace=true,lastOperator=null,lastOperand=null,enteredDigits='',pureDigits=true,recoveryHold=false,recoveryTimer=null,calculationHistory=[];
  const status=s=>$('vaultStatus').textContent=s;
- function displayNumber(text){const raw=String(text);if(!/^-?\d+(?:\.\d*)?$/.test(raw))return raw;const [whole,fraction]=raw.split('.');return whole.replace(/\B(?=(\d{3})+(?!\d))/g,'\u202f')+(fraction===undefined?'':','+fraction)}
+ function displayNumber(text){const raw=String(text);if(!/^-?\d+(?:\.\d*)?$/.test(raw))return raw;const [whole,fraction]=raw.split('.');return whole.replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0')+(fraction===undefined?'':','+fraction)}
  function fitDisplay(){
   const el=$('display');
   el.style.fontSize='';
@@ -15,7 +15,15 @@
   const size=parseFloat(fontSize)*(width-spacing)/(needed-spacing);
   el.style.fontSize=Math.max(18,Math.floor(size))+'px';
  }
- function renderCalc(){$('display').textContent=displayNumber(current);fitDisplay();document.querySelectorAll('.operator').forEach(b=>b.classList.toggle('selected',b.dataset.key===operator&&replace))}
+ function renderCalc(){
+  $('display').textContent=displayNumber(current);
+  fitDisplay();
+  const clear=keys.get('AC');
+  const editing=!replace&&(current!=='0'||enteredDigits.length>0);
+  clear.firstElementChild.textContent=editing?'C':'AC';
+  clear.setAttribute('aria-label',editing?'Очистить ввод':'Очистить всё');
+  document.querySelectorAll('.operator').forEach(b=>b.classList.toggle('selected',b.dataset.key===operator&&replace));
+ }
  function resetCalc(){current='0';left=null;operator=null;replace=true;lastOperator=null;lastOperand=null;enteredDigits='';pureDigits=true;recoveryHold=false;$('expression').textContent='';renderCalc()}
  function numberText(n){return Number.isFinite(n)?String(Number(n.toPrecision(12))):'Ошибка'}
  function calculate(a,b,op){return op==='+'?a+b:op==='−'?a-b:op==='×'?a*b:op==='÷'?a/b:b}
@@ -42,7 +50,11 @@
  }
  async function press(k){if(busy)return;if(k==='='&&recoveryHold){recoveryHold=false;return}
   if(/^\d$/.test(k)){if(replace){if(operator===null){pureDigits=true;enteredDigits=''}current=k;replace=false}else if(current.length<128)current=current==='0'?k:current+k;if(pureDigits)enteredDigits+=k;renderCalc();return}
-  if(k==='AC'){resetCalc();return}
+  if(k==='AC'){
+   if(operator&&!replace&&current!=='0'){current='0';replace=true;renderCalc()}
+   else resetCalc();
+   return;
+  }
   if(k==='Backspace'){if(current==='Ошибка'){resetCalc();return}current=current.length>1?current.slice(0,-1):'0';if(current==='-')current='0';replace=false;lastOperator=null;lastOperand=null;if(pureDigits)enteredDigits=enteredDigits.slice(0,-1);renderCalc();return}
   if(k==='='&&pureDigits&&enteredDigits&&exists){const candidate=enteredDigits;enteredDigits='';await unlock(candidate);if(unlocked)return}
   if(k==='='&&operator){const b=Number(current),a=left;current=numberText(calculate(a,b,operator));const expression=displayNumber(numberText(a))+' '+operator+' '+displayNumber(numberText(b));$('expression').textContent=expression+' =';rememberCalculation(expression,current);lastOperator=operator;lastOperand=b;operator=null;left=null;replace=true}
@@ -57,18 +69,51 @@
  const keypad=document.querySelector('.calc-keys');
  const keys=new Map([...keypad.querySelectorAll('[data-key]')].map(button=>[button.dataset.key,button]));
  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
- const pulses=new WeakMap();
- function pulse(button){
+ // A quick tap just lights up. A held key grows under the finger, then
+ // settles back through a small undershoot. Never queue taps on the same key.
+ const pulses=new WeakMap(),held=new Map();
+ function light(button){
   if(!button?.animate||busy||reducedMotion.matches)return;
-  pulses.get(button)?.cancel();
-  pulses.set(button,button.animate([
-   {transform:'scale(1)',filter:'brightness(1)'},
-   {transform:'scale(.89)',filter:'brightness(1.42)',offset:.27},
-   {transform:'scale(1.024)',filter:'brightness(1.06)',offset:.72},
-   {transform:'scale(1)',filter:'brightness(1)'}
-  ],{duration:225,easing:'ease-out'}));
+  const previous=pulses.get(button),css=getComputedStyle(button);
+  const from=css.backgroundColor,lit=css.getPropertyValue('--lit').trim();
+  previous?.cancel();
+  const animation=button.animate([
+   {transform:'scale(1)',backgroundColor:from,easing:'ease-out'},
+   {transform:'scale(1.02)',backgroundColor:lit,offset:.55},
+   {transform:'scale(1.165)',backgroundColor:lit}
+  ],{duration:140,fill:'forwards'});
+  pulses.set(button,animation);
+  return {button,animation,lit,start:performance.now()};
  }
- keypad.addEventListener('pointerdown',e=>{if(e.button===0)pulse(e.target.closest('[data-key]'))});
+ function release(press){
+  if(!press)return;
+  const {button,animation,lit,start}=press;
+  if(pulses.get(button)!==animation)return;
+  const elapsed=performance.now()-start,quick=elapsed<70;
+  const css=getComputedStyle(button);
+  const frames=[{transform:css.transform,backgroundColor:css.backgroundColor}];
+  animation.cancel();
+  if(reducedMotion.matches)return;
+  // The peak of even a very short press is visible for one rendered frame.
+  const tail=quick?Math.max(20,90-elapsed):0;
+  if(quick)frames.push({transform:'scale(1.02)',backgroundColor:lit,offset:tail/(400+tail)});
+  frames.at(-1).easing='cubic-bezier(.27,0,.2,1)';
+  frames.push({transform:quick?'scale(1)':'scale(.96)',offset:(tail+165)/(400+tail),easing:'ease-out'},
+              {transform:'scale(1)'});
+  // Omit the final colour so a newly selected operator keeps its own face.
+  pulses.set(button,button.animate(frames,{duration:400+tail}));
+ }
+ function pulse(button){release(light(button))}
+ keypad.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  const press=light(e.target.closest('[data-key]'));
+  if(press)held.set(e.pointerId,press);
+ });
+ function lift(e){release(held.get(e.pointerId));held.delete(e.pointerId)}
+ for(const event of ['pointerup','pointercancel'])window.addEventListener(event,lift,true);
+ function clearTouches(){for(const press of held.values())release(press);held.clear()}
+ window.addEventListener('blur',clearTouches);
+ document.addEventListener('visibilitychange',clearTouches);
  keypad.addEventListener('click',e=>{
   const b=e.target.closest('[data-key]');
   if(!b)return;

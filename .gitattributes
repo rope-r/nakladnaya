@@ -1,0 +1,6 @@
+# The offline cache checks the bytes served by GitHub Pages.
+*.html text eol=lf
+*.webmanifest text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.svg text eol=lf

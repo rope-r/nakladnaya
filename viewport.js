@@ -16,7 +16,7 @@
     );
     // Pin the app to the browser's layout viewport. Mobile browser chrome can
     // change the visual viewport on its own, even without a software keyboard.
-    const keyboard = !!(atDefaultScale && editing && innerHeight - visual.height > 80);
+    const keyboard = !!(atDefaultScale && editing && visual.height > 0 && innerHeight - visual.height > 80);
     const offset = screenMode === 'app' && keyboard ? Math.max(0, visual.offsetTop) : 0;
     child?.documentElement?.toggleAttribute('data-keyboard',keyboard);
 
@@ -58,7 +58,8 @@
   }
   window.JaanViewport.settle=settle;
   window.addEventListener('orientationchange',settle);
-  window.addEventListener('pageshow', () => mode(screenMode));
+  window.addEventListener('focus',settle);
+  window.addEventListener('pageshow',settle);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) settle();
   });

@@ -23,20 +23,28 @@
     }));
     return modules.get(src);
   }
+  const iOS=/iP(hone|ad|od)/.test(navigator.userAgent)||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||navigator.standalone===true;
+  function canShare(payload){
+    try{return !!navigator.share&&(!navigator.canShare||navigator.canShare(payload))}
+    catch{return false}
+  }
   function download(file){
     const link=document.createElement('a');
     link.href=URL.createObjectURL(file);link.download=file.name;
     document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),60000);
   }
-  async function share(file,feedback){
+  async function share(file,feedback,url){
     try{
       const payload={files:[file]};
-      if(!navigator.share||(navigator.canShare&&!navigator.canShare(payload))){
+      if(url)payload.url=url;
+      if(!canShare(payload)){
         download(file);feedback('Файл скачан. Откройте его в «Файлах» и выберите «Поделиться».');return;
       }
       await navigator.share(payload);
-    }catch(error){if(error.name!=='AbortError')feedback('Передача не удалась. Скачайте файл и поделитесь им через «Файлы».')}
+    }catch(error){if(error.name!=='AbortError')feedback('Передача не удалась. Повторите попытку или сохраните файл отдельно.')}
+    finally{resume()}
   }
   const nav=document.createElement('nav');
   nav.id='mobileNav';
@@ -67,7 +75,7 @@
   }
   nav.addEventListener('click',e=>{if(e.target.closest('button'))leave()},true);
   document.body.append(nav);
-  $('saleTab').onclick=()=>window.scrollTo(0,0);
+  $('saleTab').onclick=()=>$('saleScroll').scrollTo(0,0);
   $('clientsTab').onclick=openCustomers;
   $('reportsTab').onclick=()=>JaanReports.open();
   // Only the active page controls the dock. Ignore inner lists, horizontal
@@ -82,11 +90,11 @@
   function activeTab(){
     const page=pages.find(([, , ,modal])=>modal&&isPanelOpen(modal))||pages[0];
     for(const [id] of pages)$(id).setAttribute('aria-current',id===page[0]?'page':'false');
-    scroller=page[3]?$(page[3]).querySelector('.sheet'):document.scrollingElement;
+    scroller=page[3]?$(page[3]).querySelector('.sheet'):$('saleScroll');
     showNav();
   }
   document.addEventListener('scroll',event=>{
-    const source=event.target===document?document.scrollingElement:event.target;
+    const source=event.target;
     if(source!==scroller||document.documentElement.hasAttribute('data-keyboard'))return;
     const y=topOf(source);
     if(y<=2){showNav();return}
@@ -103,9 +111,14 @@
   },{capture:true,passive:true});
   nav.addEventListener('focusin',showNav);
   document.addEventListener('keydown',e=>{if(e.key==='Tab')showNav()});
-  window.addEventListener('pageshow',showNav);
+  function resume(){
+    parent.JaanViewport?.settle();
+    showNav();
+  }
+  window.addEventListener('pageshow',resume);
   window.addEventListener('resize',showNav);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)showNav()});
+  window.addEventListener('focus',resume);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
   new MutationObserver(showNav).observe(document.documentElement,{attributes:true,attributeFilter:['data-keyboard']});
   const observer=new MutationObserver(activeTab);
   window.addEventListener('load',()=>{
@@ -299,7 +312,7 @@
     if(!canReplace())return;
     closeCustomerStats();closeCustomers();closeFinancePanel();
     replaceDraft({items:lines,customerId:c.id,customer:c.name});
-    window.scrollTo(0,0);
+    $('saleScroll').scrollTo(0,0);
   }
   function clientTools(c,st){
     const box=$('customerStatsContent'),fav=new Map();
@@ -336,5 +349,5 @@
     };
   }
   $('draftBtn').onclick=()=>{more.close();drawDrafts();drafts.showModal()};
-  window.JaanUI={script,download,share,price,lineTools,refreshLinePhotos,stockFilter,warehouseSearch,clientTools};
+  window.JaanUI={script,iOS,canShare,download,share,price,lineTools,refreshLinePhotos,stockFilter,warehouseSearch,clientTools};
 })();

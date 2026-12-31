@@ -160,6 +160,35 @@
     $('expenseList').innerHTML=s.expenses.map(x=>`<div class="j-between report-box"><span>${esc(x.date)} · ${esc(x.name)}</span><b>${money(x.amount/100)}</b><button class="j-link" data-expense="${esc(x.id)}" aria-label="Удалить расход">×</button></div>`).join('');
     inventory();
   }
+  // A download in a Home Screen app launches a separate iOS document window.
+  // Keep the summary and the scroll position here. Share the prepared file
+  // on a fresh user gesture, including after a slow first font load.
+  function showReport(file,periodText,rows,note){
+    const preview=document.createElement('dialog');
+    preview.className='j-dialog';
+    preview.id='reportPreview';
+    preview.setAttribute('aria-labelledby','reportPreviewTitle');
+    const share=JaanUI.canShare({files:[file]});
+    preview.innerHTML=`<div class="j-heading"><h2 id="reportPreviewTitle">Отчёт PDF</h2><button class="j-close">Закрыть</button></div>
+      <div class="j-pad">
+        <b>${esc(periodText)}</b>
+        <div class="report-box">${rows.map(([name,value])=>`<div class="j-between"><span>${esc(name)}</span><b>${esc(String(value))}</b></div>`).join('')}</div>
+        <p class="j-help">${esc(note)}</p>
+        <button class="primary" id="reportSend">${share?'Поделиться PDF':'Скачать PDF'}</button>
+        <p class="j-help" role="status">${share?'Чтобы оставить копию на устройстве, выберите «Сохранить в Файлы».':''}</p>
+      </div>`;
+    preview.querySelector('.j-close').onclick=()=>preview.close();
+    preview.onclose=()=>preview.remove();
+    const send=preview.querySelector('#reportSend');
+    send.onclick=async()=>{
+      if(!share){JaanUI.download(file);return}
+      send.disabled=true;
+      try{await JaanUI.share(file,text=>preview.querySelector('[role=status]').textContent=text)}
+      finally{send.disabled=false}
+    };
+    document.body.append(preview);
+    preview.showModal();
+  }
   async function pdfReport(){
     const s=summary();
     $('reportPDF').disabled=true;
@@ -169,10 +198,15 @@
       const font=await pdf.embedFont(regular,{subset:true}),page=pdf.addPage([595.28,841.89]);
       const text=(line,y,size=13,x=42)=>page.drawText(line,{font,size,x,y,maxWidth:510,lineHeight:19});
       text('JAAN   /   Отчёт о продажах',770,23);
-      text((s.start||'Все даты')+' — '+s.today+'   ·   BYN',730);
-      [['Выручка',money(s.sales/100)],['Накладных',String(s.count)],...s.metrics].forEach(([name,value],i)=>{text(name,675-i*38);text(String(value),675-i*38,13,340)});
+      const periodText=(s.start||'Все даты')+' — '+s.today+'   ·   BYN';
+      const rows=[['Выручка',money(s.sales/100)],['Накладных',String(s.count)],...s.metrics];
+      text(periodText,730);
+      rows.forEach(([name,value],i)=>{text(name,675-i*38);text(String(value),675-i*38,13,340)});
       text(s.note,240,12);
-      JaanUI.download(new File([await pdf.save()],'JAAN-report-'+s.today+'.pdf',{type:'application/pdf'}));
+      const file=new File([await pdf.save()],'JAAN-report-'+s.today+'.pdf',{type:'application/pdf'});
+      if(!panel.classList.contains('show'))return;
+      if(JaanUI.iOS)showReport(file,periodText,rows,s.note);
+      else JaanUI.download(file);
     }catch(e){alert('Не удалось создать отчёт. '+e.message)}
     finally{$('reportPDF').disabled=false}
   }
