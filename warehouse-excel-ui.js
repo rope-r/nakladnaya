@@ -106,6 +106,7 @@ async function applyExcel(){
   await backupStore('put',storedBackup);check(t);backupFile=await makeBackupFile(storedBackup);
   if(seq!==cloudChangeSeq||state()!==reviewState)throw Error('Данные изменились во время создания копии. Загрузите файл ещё раз.');
   const result=E.materialize(plan,uid,new Date().toISOString()),beforeWarehouse=warehouse,beforeMovements=movements;
+  fillMissingCosts(result.warehouse);
   warehouse=result.warehouse;movements=[...result.movements.reverse(),...movements];
   if(!persistCoreState()){warehouse=beforeWarehouse;movements=beforeMovements;throw Error('Не удалось сохранить импорт. Все изменения отменены.');}
   const c=plan.counts;model=null;review=null;exportFile=null;$('excelPreview').replaceChildren();renderActiveWarehouseTab();render();

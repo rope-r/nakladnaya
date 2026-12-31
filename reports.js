@@ -25,13 +25,10 @@
     <label>Доставка, BYN<input id="receiptFreight" inputmode="decimal" placeholder="0"></label></div>
     <p class="j-help">Укажите цену и курс этой поставки. Стоимость доставки распределится по всем принятым единицам. Без данных сохранится прежняя себестоимость.</p></details>`);
   let period='month';
-  function rate(){
-    try{return parseNum(JSON.parse(localStorage.getItem(PRICE_HINT_KEY)||'{}').rate)||0}catch{return 0}
-  }
   $('receiptCurrency').onchange=()=>{
     const c=$('receiptCurrency').value;
     $('receiptRate').disabled=c==='BYN';
-    $('receiptRate').value=c==='BYN'?'1':c==='RUB'?(rate()||''):'';
+    $('receiptRate').value=c==='BYN'?'1':c==='RUB'?(purchaseRate()||''):'';
   };
   function resetReceipt(p){
     $('receiptCosts').open=false;
@@ -39,11 +36,8 @@
     $('receiptCurrency').value=p.purchaseCurrency;
     $('receiptCurrency').onchange();$('receiptFreight').value='';
   }
-  function cost(p){
-    if(!p)return null;
-    if(p.unitCostBYN>0)return p.unitCostBYN;
-    if(p.purchasePrice>0&&p.purchaseCurrency==='BYN')return p.purchasePrice;
-    return null;
+  function cost(p,exchange=purchaseRate()){
+    return savedCost(p)||purchaseCost(p,exchange);
   }
   function receive(p,ops){
     if(!$('receiptPrice').value.trim()&&!$('receiptFreight').value.trim())return true;
@@ -51,9 +45,12 @@
     if(!(purchase>0)||!(exchange>0)||freight===null||freight<0){alert('Проверьте цену, курс и доставку в себестоимости партии.');return false}
     const current=productTotal(p),prev=cost(p),added=ops.reduce((a,x)=>a+x.n,0);
     if(current&&!prev&&!confirm('У прежнего остатка нет себестоимости в BYN. Оценить его по цене новой партии без доставки?'))return false;
-    const next=((prev||purchase*exchange)*current+purchase*exchange*added+freight)/(current+added);
+    const next=((prev?.unitCostBYN||purchase*exchange)*current+purchase*exchange*added+freight)/(current+added);
     if(!Number.isFinite(next)||!Number.isSafeInteger(cents(next))){alert('Слишком большая сумма.');return false}
     p.unitCostBYN=next;
+    delete p.costRateRUB;
+    if(current&&(prev?.costEstimated||prev?.costRateRUB||!prev))p.costEstimated=true;
+    else delete p.costEstimated;
     p.lastReceipt={date:localDay(new Date()),purchase,currency:$('receiptCurrency').value,exchange,freight,added};
     return true;
   }
@@ -62,14 +59,15 @@
     if(source)for(const [i,line] of source.items.entries()){
       if(line.productId)previous.set(line.productId,source.costs?.[i]??null);
     }
+    const rate=purchaseRate();
     return inv.items.map(line=>{
       if(previous.has(line.productId))return previous.get(line.productId);
       const p=productById(line.productId);
       if(!p)return null;
-      const unit=cost(p);
-      if(unit)return {unit,category:p.category};
-      const exchange=rate();
-      return p.purchaseCurrency==='RUB'&&p.purchasePrice>0&&exchange>0?{unit:p.purchasePrice*exchange,exchange,estimated:true,category:p.category}:null;
+      const basis=cost(p,rate);
+      if(!basis)return null;
+      const {unitCostBYN:unit,costRateRUB:exchange,costEstimated}=basis;
+      return {unit,category:p.category,...(exchange?{exchange}:{}),...(costEstimated||exchange?{estimated:true}:{})};
     });
   }
   function summary(){
@@ -137,28 +135,73 @@
     return `<div class="report-box"><h3>${title}</h3>${rows.map(([name,n])=>`<div class="j-between"><span>${esc(name)}</span><b>${money(n/100)}</b></div>${n>0?`<meter min="0" max="${rows[0][1]}" value="${n}"></meter>`:''}`).join('')}</div>`;
   }
   function valuation(){
-    let frozen=0,missing=0,zero=0;
+    const exchange=purchaseRate();
+    let frozen=0,missing=0,zero=0,noRate=0,estimated=0;
     for(const p of warehouse){
-      const qty=productTotal(p),value=cost(p);
-      if(!qty)zero++;
-      else if(value)frozen+=cents(value*qty);
-      else missing++;
+      const qty=productTotal(p);
+      if(!qty){zero++;continue}
+      const basis=cost(p,exchange);
+      if(!basis){
+        missing++;
+        if(!exchange&&p.purchaseCurrency==='RUB'&&p.purchasePrice>0)noRate++;
+        continue;
+      }
+      frozen+=cents(basis.unitCostBYN*qty);
+      if(basis.costRateRUB||basis.costEstimated)estimated++;
     }
-    return {frozen,missing,zero};
+    const notes=[];
+    if(estimated)notes.push('С расчётной себестоимостью · '+estimated);
+    if(noRate)notes.push('Нет курса RUB → BYN · '+noRate);
+    if(missing>noRate)notes.push('Без себестоимости · '+(missing-noRate)+' из '+(warehouse.length-zero));
+    const amount=missing&&missing===warehouse.length-zero?'—':(estimated?'≈ ':'')+money(frozen/100);
+    return {amount,note:notes.join(' • '),zero,noRate};
   }
+  const rateDialog=document.createElement('dialog');
+  rateDialog.className='j-dialog';
+  rateDialog.setAttribute('aria-labelledby','stockRateTitle');
+  rateDialog.innerHTML=`<div class="j-heading"><h2 id="stockRateTitle">Курс RUB → BYN</h2><button class="j-close">Отмена</button></div>
+    <form class="j-pad"><label>BYN за 1 RUB<input required id="stockRate" inputmode="decimal" autocomplete="off"></label>
+    <p class="j-help" id="stockRateHelp" role="status"></p><button class="primary">Применить</button></form>`;
+  document.body.append(rateDialog);
+  rateDialog.querySelector('.j-close').onclick=()=>rateDialog.close();
+  $('whSetRate').onclick=()=>{
+    $('stockRate').value='';
+    $('stockRateHelp').textContent='Курс сохранится для новых закупок и заполнит только недостающую себестоимость.';
+    rateDialog.showModal();
+  };
+  rateDialog.querySelector('form').onsubmit=e=>{
+    e.preventDefault();
+    const rate=purchaseRate({rate:$('stockRate').value});
+    if(!rate){$('stockRateHelp').textContent='Введите положительный курс за один рубль.';return}
+    const previous=localStorage.getItem(PRICE_HINT_KEY);
+    const next=warehouse.map(p=>({...p}));
+    if(!fillMissingCosts(next,rate)){$('stockRateHelp').textContent='Проверьте курс и закупочные цены.';return}
+    const hints={...storedPriceHints(),rate:String(rate).replace('.',',')};
+    if(!safeSet(PRICE_HINT_KEY,JSON.stringify(hints))){$('stockRateHelp').textContent='Не удалось сохранить курс.';return}
+    const before=warehouse;
+    warehouse=next;
+    if(!saveWarehouse()){
+      warehouse=before;
+      if(previous===null)localStorage.removeItem(PRICE_HINT_KEY);else safeSet(PRICE_HINT_KEY,previous);
+      $('stockRateHelp').textContent='Не удалось сохранить склад.';return;
+    }
+    rateDialog.close();
+    stockSummary();
+  };
   const stockForms=new Intl.PluralRules('ru');
   function stockSummary(){
-    const {frozen,missing,zero}=valuation();
+    const {amount,note,zero,noRate}=valuation();
     const pluralForm=(n,one,few,many)=>({one,few,many})[stockForms.select(n)]||many;
     $('whZeroCount').textContent=zero;
     $('whZeroCount').nextElementSibling.textContent=pluralForm(zero,'товар','товара','товаров');
     $('whLowCount').nextElementSibling.textContent=pluralForm(Number($('whLowCount').textContent),'вариант','варианта','вариантов');
     $('whZero').setAttribute('aria-pressed',$('stockFilter').value==='zero');
-    $('whValue').textContent=missing&&!frozen?'—':money(frozen/100);
-    $('whMissing').textContent=missing?'Без себестоимости · '+missing+' из '+(warehouse.length-zero):'';
+    $('whValue').textContent=amount;
+    $('whMissing').textContent=note;
+    $('whSetRate').hidden=!noRate;
   }
   function inventory(){
-    const {frozen,missing}=valuation();
+    const {amount,note}=valuation();
     const sold=new Map(),last=new Map();
     const since=new Date();since.setDate(since.getDate()-29);
     const start=localDay(since);
@@ -181,7 +224,7 @@
       if(sold.get(p.id))supply.push({p,n:Math.floor(qty*30/sold.get(p.id))});
     }
     const rows=arr=>arr.slice(0,8).map(({p,n})=>`<div class="j-between"><span>${esc(p.name)} · ${esc(p.sku)}</span><b>${n} дн.</b></div>`).join('')||'<p class="j-help">Нет данных</p>';
-    $('reportStock').innerHTML=`<div class="report-box"><h3>Остатки по себестоимости</h3><b>${missing&&!frozen?'—':money(frozen/100)+' BYN'}</b><p class="j-help">На сегодня${missing?' · без себестоимости · '+missing:''}</p></div>
+    $('reportStock').innerHTML=`<div class="report-box"><h3>Остатки по себестоимости</h3><b>${amount}${amount==='—'?'':' BYN'}</b><p class="j-help">${note||'На сегодня'}</p></div>
       <div class="report-box"><h3>На сколько хватит товара</h3><p class="j-help">По продажам за 30 дней</p>${rows(supply.sort((a,b)=>a.n-b.n))}</div>
       <div class="report-box"><h3>Без продаж от 30 дней</h3>${rows(slow.sort((a,b)=>b.n-a.n))}</div>`;
   }
@@ -286,5 +329,5 @@
     const id=e.target.dataset.expense;
     if(id&&confirm('Удалить расход из отчётов?'))write(readExpenses().filter(x=>x.id!==id));
   };
-  window.JaanReports={stockSummary,open,close,renderReport,summary,snapshot,resetReceipt,receive};
+  window.JaanReports={valuation,stockSummary,open,close,renderReport,summary,snapshot,resetReceipt,receive};
 })();

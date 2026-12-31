@@ -243,6 +243,7 @@ html.j-dark{color-scheme:dark;--text:#eef3fb;--bg:#101926;--muted:#b3c2d5;--line
 .tile-main span,.tile-main small{display:block;color:#cad9ef;font-size:13px}
 .tile-main strong{display:block;font-size:clamp(23px,6.6vw,32px);letter-spacing:-.025em;margin:4px 0 0;font-variant-numeric:tabular-nums}
 .tile-main small:not(:empty){margin-top:4px}
+#whSetRate{margin-top:10px;min-height:44px;text-align:left}
 .report-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
 .report-hero strong{margin-bottom:5px}
 .trend{color:#65e4c1;width:clamp(86px,26vw,158px);text-align:right}

@@ -165,7 +165,7 @@
 <body>
   <div id="saleScroll">
   <main class="app">
-    <div class="top"><div><div class="title">Накладная <small style="font-size:10px;color:#6b7280;font-weight:400">v13.1.0</small></div><div class="sub sale-date-text" id="currentDate"><span id="currentDateText"></span><input class="sale-date-input" type="date" id="saleDateInput" aria-label="Дата продажи"></div></div><div class="top-actions">
+    <div class="top"><div><div class="title">Накладная <small style="font-size:10px;color:#6b7280;font-weight:400">v13.1.1</small></div><div class="sub sale-date-text" id="currentDate"><span id="currentDateText"></span><input class="sale-date-input" type="date" id="saleDateInput" aria-label="Дата продажи"></div></div><div class="top-actions">
       <button class="icon-btn cloud-btn" id="cloudBtn" aria-label="Облачная синхронизация" title="Облачная синхронизация"><svg viewBox="0 0 24 24"><path d="M17.5 19H7a5 5 0 1 1 1.1-9.88A7 7 0 0 1 21 12.5 3.5 3.5 0 0 1 17.5 19z"/><path d="M12 12v7M9 15l3-3 3 3"/></svg></button>
       <button class="icon-btn" id="saveBtn" aria-label="Сохранить накладную" title="Сохранить накладную"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg></button>
       <button class="icon-btn" id="printBtn" aria-label="Печать" title="Печать накладной"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/></svg></button>
@@ -217,7 +217,7 @@
       <div class="warehouse-toolbar"><input id="warehouseSearch" placeholder="Название, артикул или место" autocomplete="off"><button class="primary" id="addProductBtn">+ Новый товар</button></div>
       <div class="category-chips" id="categoryChips"></div>
       <div class="warehouse-summary tiles">
-        <div class="tile-main"><span>Себестоимость остатков · BYN</span><strong id="whValue">—</strong><small id="whMissing"></small></div>
+        <div class="tile-main"><span>Себестоимость остатков · BYN</span><strong id="whValue">—</strong><small id="whMissing"></small><button type="button" class="j-link" id="whSetRate" hidden>Указать курс RUB → BYN</button></div>
         <div class="stat-card"><span>Товаров</span><b id="whProductsCount">0</b></div>
         <div class="stat-card"><span>На складе, шт.</span><b id="whUnitsCount">0</b></div>
         <button class="stat-card" id="whLow" aria-label="Показать варианты на минимуме и ниже" onclick="showLowStock()"><span>Мало на складе</span><b id="whLowCount">0</b> <small>вариантов</small></button>
@@ -322,7 +322,7 @@
 <script src="catalog-pdf.js"></script>
 <script src="warehouse-excel.js"></script>
 <script>
-const APP_VERSION='13.1.0';
+const APP_VERSION='13.1.1';
 const STORAGE_KEY='invoice-calc-items-v1';
 const NAME_KEY='invoice-calc-customer-v1';
 const HISTORY_KEY='invoice-calc-history-v1';
@@ -444,7 +444,13 @@ function load(){
   try{const savedExtra=JSON.parse(localStorage.getItem(EXTRA_KEY));const source=history.find(i=>i.id===draftSourceInvoiceId);draftExtra=savedExtra||(source?{saleDate:source.saleDate||localDay(invDate(source)||new Date()),discount:source.discount||0,debtAmount:source.debtAmount||0}:{saleDate:'',discount:0,debtAmount:0})}catch{}
   draftExtra={saleDate:validSaleDay(draftExtra.saleDate)?draftExtra.saleDate:'',discount:Math.max(0,parseNum(draftExtra.discount)),debtAmount:Math.max(0,parseNum(draftExtra.debtAmount))};
   const before=JSON.stringify({w:rawWarehouse,h:rawHistory,m:rawMovements,i:rawItems,c:rawCustomers}),after=JSON.stringify({w:warehouse,h:history,m:movements,i:items,c:customers});
+  // A derived value alone must not trigger a cloud upload before we check the
+  // remote revision. It travels with the next regular warehouse change.
+  const costsAdded=fillMissingCosts(warehouse);
   if(before!==after || rawDraftSource!==draftSourceInvoiceId){if(!persistCoreAndDraftState())console.warn('JAAN data migration could not be persisted; normalized data is used for this session.')}
+  else if(costsAdded&&!safeSet(WAREHOUSE_KEY,JSON.stringify(warehouseForStorage()))){
+    console.warn('JAAN will retry saving the derived costs on next load.');
+  }
   updateCommentButton();
 }
 function safeSet(key,value){try{localStorage.setItem(key,value);return true}catch(e){console.error('localStorage error',e);return false}}
@@ -1338,8 +1344,47 @@ function closeCustomerStats(){const m=document.getElementById('customerStatsModa
 
 // ===== JAAN Warehouse v11.5.0 =====
 function normalizeUsdPrice(value){if(value===null||value===undefined||String(value).trim()==='')return null;const n=parseStrictNumber(value);return n!==null&&n>=0?n:null}
+function storedPriceHints(){
+  try{
+    const raw=JSON.parse(localStorage.getItem(PRICE_HINT_KEY)||localStorage.getItem(PRICE_HINT_KEY_LEGACY)||'null');
+    return raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:null;
+  }catch{return null}
+}
+function purchaseRate(settings=storedPriceHints()){
+  const value=String(settings?.rate??'').trim();
+  if(!/^(?:\d+[.,]?\d*|[.,]\d+)$/.test(value))return null;
+  const rate=parseStrictNumber(value);
+  return rate>0?rate:null;
+}
+function savedCost(p){
+  const unit=parseStrictNumber(p.unitCostBYN);
+  if(!(unit>0))return null;
+  const exchange=parseStrictNumber(p.costRateRUB);
+  return {unitCostBYN:unit,...(exchange>0?{costRateRUB:exchange}:{}),...(p.costEstimated===true?{costEstimated:true}:{})};
+}
+// Never use a sale price, markup, USD hint or the editor's example exchange rate.
+function purchaseCost(p,exchange){
+  const purchase=parseStrictNumber(p.purchasePrice);
+  const rub=p.purchaseCurrency==='RUB';
+  if(!(purchase>0)||(!rub&&p.purchaseCurrency!=='BYN'))return null;
+  if(rub&&!(exchange>0))return null;
+  const unit=rub?purchase*exchange:purchase;
+  if(!(unit>0)||!Number.isSafeInteger(cents(unit)))return null;
+  return {unitCostBYN:unit,...(rub?{costRateRUB:exchange}:{})};
+}
+function fillMissingCosts(products,exchange=purchaseRate()){
+  let changed=0;
+  for(const p of products){
+    if(savedCost(p))continue;
+    const cost=purchaseCost(p,exchange);
+    if(!cost)continue;
+    Object.assign(p,cost);
+    changed++;
+  }
+  return changed;
+}
 function normalizeProduct(p){
-  return {...(p.lastReceipt&&typeof p.lastReceipt==='object'?{lastReceipt:p.lastReceipt}:{}),...(Number.isFinite(p.unitCostBYN)&&p.unitCostBYN>0?{unitCostBYN:p.unitCostBYN}:{}),subcategory:String(p.subcategory||'').trim(),id:safeId(p.id),name:String(p.name||''),sku:String(p.sku||''),category:String(p.category||'Без категории'),minStock:Math.max(0,Math.floor(parseNum(p.minStock)||0)),purchasePrice:parseNum(p.purchasePrice),purchaseCurrency:(p.purchaseCurrency==='BYN'?'BYN':'RUB'),wholesalePrice:parseNum(p.wholesalePrice),wholesaleUsd:normalizeUsdPrice(p.wholesaleUsd),retailPrice:parseNum(p.retailPrice),zone:String(p.zone||''),shelf:String(p.shelf||''),locationNote:String(p.locationNote||''),note:String(p.note||''),photo:safePhoto(p.photo),localPhotoKey:safeLocalPhotoKey(p.localPhotoKey),cloudPhotoPath:safeCloudPhotoPath(p.cloudPhotoPath),photoFingerprint:String(p.photoFingerprint||''),createdAt:p.createdAt||new Date().toISOString(),variants:Array.isArray(p.variants)?p.variants.filter(Boolean).map(v=>({id:safeId(v.id),...(/^[\x20-\x7e]{1,48}$/.test(String(v.barcode||'').trim())?{barcode:String(v.barcode).trim()}:{}),color:String(v.color||'Без цвета'),qty:Math.max(0,Math.floor(parseNum(v.qty)||0))})):[]};
+  return {...(p.lastReceipt&&typeof p.lastReceipt==='object'?{lastReceipt:p.lastReceipt}:{}),subcategory:String(p.subcategory||'').trim(),id:safeId(p.id),name:String(p.name||''),sku:String(p.sku||''),category:String(p.category||'Без категории'),minStock:Math.max(0,Math.floor(parseNum(p.minStock)||0)),purchasePrice:parseNum(p.purchasePrice),purchaseCurrency:String(p.purchaseCurrency||'RUB').trim().toUpperCase(),wholesalePrice:parseNum(p.wholesalePrice),wholesaleUsd:normalizeUsdPrice(p.wholesaleUsd),retailPrice:parseNum(p.retailPrice),zone:String(p.zone||''),shelf:String(p.shelf||''),locationNote:String(p.locationNote||''),note:String(p.note||''),photo:safePhoto(p.photo),localPhotoKey:safeLocalPhotoKey(p.localPhotoKey),cloudPhotoPath:safeCloudPhotoPath(p.cloudPhotoPath),photoFingerprint:String(p.photoFingerprint||''),createdAt:p.createdAt||new Date().toISOString(),variants:Array.isArray(p.variants)?p.variants.filter(Boolean).map(v=>({id:safeId(v.id),...(/^[\x20-\x7e]{1,48}$/.test(String(v.barcode||'').trim())?{barcode:String(v.barcode).trim()}:{}),color:String(v.color||'Без цвета'),qty:Math.max(0,Math.floor(parseNum(v.qty)||0))})):[],...savedCost(p)}
 }
 function productById(id){return warehouse.find(p=>p.id===id)}
 function variantById(p,id){return p?.variants?.find(v=>v.id===id)}
@@ -1442,6 +1487,7 @@ function renderWarehouseAnalytics(){
     retail+=qty*parseNum(p.retailPrice);
     for(const v of p.variants||[])if(v.qty<=p.minStock)low++;
   }
+  const basis=window.JaanReports?.valuation();
   const now=new Date(),today=localDay(now);
   const start=new Date(now.getFullYear(),now.getMonth(),now.getDate()-29),firstDay=localDay(start);
   const recent=movements.filter(m=>{
@@ -1455,7 +1501,7 @@ function renderWarehouseAnalytics(){
   for(const m of recent)rank.set(m.productId,(rank.get(m.productId)||0)+m.qty);
   const top=[...rank].sort((a,b)=>b[1]-a[1]).slice(0,5);
   const monthStart=new Date();monthStart.setDate(1);monthStart.setHours(0,0,0,0);const month=statsFor(d=>d>=monthStart);
-  pane.innerHTML=`<div class="analytics-grid"><div class="stat-card"><div class="stat-label">На складе</div><div class="stat-value">${units}</div><div class="stat-count">единиц</div></div><div class="stat-card"><div class="stat-label">Заканчиваются</div><div class="stat-value">${low}</div><div class="stat-count">вариантов ≤ минимума</div></div><div class="stat-card"><div class="stat-label">Себестоимость остатков</div><div class="stat-value">${costRUB?money(costRUB)+' ₽':costBYN?money(costBYN)+' BYN':'0,00'}</div><div class="stat-count">${costRUB&&costBYN?money(costBYN)+' BYN · валюты не складываются':'по закупочным ценам'}</div></div><div class="stat-card"><div class="stat-label">Оптовая стоимость</div><div class="stat-value">${money(wholesale)}</div><div class="stat-count">BYN по текущим оптовым ценам</div></div><div class="stat-card"><div class="stat-label">Розничная стоимость</div><div class="stat-value">${money(retail)}</div><div class="stat-count">по текущим ценам</div></div><div class="stat-card"><div class="stat-label">Продано за 30 дней</div><div class="stat-value">${sold}</div><div class="stat-count">складских единиц</div></div><div class="stat-card"><div class="stat-label">Накладные за месяц</div><div class="stat-value">${money(month.sum)}</div><div class="stat-count">${month.count} ${pluralInvoice(month.count)}</div></div></div><div class="section-label">Самые продаваемые за 30 дней</div><div class="top-products">${top.length?top.map(([id,q],n)=>{const p=productById(id);return `<div class="top-row"><div><b>${n+1}. ${escapeHtml(p?.name||'Удалённый товар')}</b><div class="muted">${escapeHtml(p?.sku||'')}</div></div><b>${q} шт</b></div>`}).join(''):'<div class="no-history">Продаж складских товаров пока нет.</div>'}</div>`;
+  pane.innerHTML=`<div class="analytics-grid">${basis?`<div class="tile-main"><span>Себестоимость остатков · BYN</span><strong>${basis.amount}</strong><small>${basis.note}</small></div>`:''}<div class="stat-card"><div class="stat-label">На складе</div><div class="stat-value">${units}</div><div class="stat-count">единиц</div></div><div class="stat-card"><div class="stat-label">Заканчиваются</div><div class="stat-value">${low}</div><div class="stat-count">вариантов ≤ минимума</div></div><div class="stat-card"><div class="stat-label">Закупка по валютам</div><div class="stat-value">${costRUB?money(costRUB)+' ₽':costBYN?money(costBYN)+' BYN':'0,00'}</div><div class="stat-count">${costRUB&&costBYN?money(costBYN)+' BYN · валюты не складываются':'по закупочным ценам'}</div></div><div class="stat-card"><div class="stat-label">Оптовая стоимость</div><div class="stat-value">${money(wholesale)}</div><div class="stat-count">BYN по текущим оптовым ценам</div></div><div class="stat-card"><div class="stat-label">Розничная стоимость</div><div class="stat-value">${money(retail)}</div><div class="stat-count">по текущим ценам</div></div><div class="stat-card"><div class="stat-label">Продано за 30 дней</div><div class="stat-value">${sold}</div><div class="stat-count">складских единиц</div></div><div class="stat-card"><div class="stat-label">Накладные за месяц</div><div class="stat-value">${money(month.sum)}</div><div class="stat-count">${month.count} ${pluralInvoice(month.count)}</div></div></div><div class="section-label">Самые продаваемые за 30 дней</div><div class="top-products">${top.length?top.map(([id,q],n)=>{const p=productById(id);return `<div class="top-row"><div><b>${n+1}. ${escapeHtml(p?.name||'Удалённый товар')}</b><div class="muted">${escapeHtml(p?.sku||'')}</div></div><b>${q} шт</b></div>`}).join(''):'<div class="no-history">Продаж складских товаров пока нет.</div>'}</div>`;
 }
 const movementDateFormatter=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 function renderMovements(){
@@ -1492,24 +1538,19 @@ function formatHintNumber(n,decimals=0){
   return rounded.toFixed(decimals).replace(/\.0+$/,'').replace(/(\.\d*?)0+$/,'$1').replace('.',',');
 }
 function loadPriceHintSettings(){
-  let cfg={rate:'0,0378',usdRate:'80',wholesale:'30',retail:'50',wholesaleHintCurrency:'BYN'};
-  try{
-    const raw=JSON.parse(localStorage.getItem(PRICE_HINT_KEY)||localStorage.getItem(PRICE_HINT_KEY_LEGACY)||'null');
-    if(raw&&typeof raw==='object'){
-      if(raw.rate!==undefined)cfg.rate=String(raw.rate);
-      if(raw.usdRate!==undefined)cfg.usdRate=String(raw.usdRate);
-      if(raw.wholesale!==undefined)cfg.wholesale=String(raw.wholesale);
-      if(raw.retail!==undefined)cfg.retail=String(raw.retail);
-    }
-  }catch{}
+  const cfg={rate:'',usdRate:'80',wholesale:'30',retail:'50',wholesaleHintCurrency:'BYN'};
+  const raw=storedPriceHints();
+  for(const key of ['rate','usdRate','wholesale','retail']){
+    if(raw?.[key]!==undefined)cfg[key]=String(raw[key]);
+  }
   document.getElementById('productExchangeRate').value=cfg.rate;
   document.getElementById('productUsdRate').value=cfg.usdRate;
   document.getElementById('productWholesaleMarkup').value=cfg.wholesale;
   document.getElementById('productRetailMarkup').value=cfg.retail;
 }
-function savePriceHintSettings(){
-  const cfg={rate:document.getElementById('productExchangeRate').value,usdRate:document.getElementById('productUsdRate').value,wholesale:document.getElementById('productWholesaleMarkup').value,retail:document.getElementById('productRetailMarkup').value,wholesaleHintCurrency:'USD'};
-  safeSet(PRICE_HINT_KEY,JSON.stringify(cfg));queueCloudSync();
+function savePriceHintSettings(rate){
+  const cfg={rate:rate?String(rate).replace('.',','):'',usdRate:document.getElementById('productUsdRate').value,wholesale:document.getElementById('productWholesaleMarkup').value,retail:document.getElementById('productRetailMarkup').value,wholesaleHintCurrency:'USD'};
+  if(!safeSet(PRICE_HINT_KEY,JSON.stringify(cfg)))toast('Не удалось сохранить настройки цен');
 }
 function updatePriceHints(){
   const purchaseEl=document.getElementById('productPurchasePrice'),currencyEl=document.getElementById('productPurchaseCurrency'),rateEl=document.getElementById('productExchangeRate'),usdRateEl=document.getElementById('productUsdRate'),wholesaleMarkupEl=document.getElementById('productWholesaleMarkup'),retailMarkupEl=document.getElementById('productRetailMarkup'),wholesaleEl=document.getElementById('productWholesalePrice'),retailEl=document.getElementById('productRetailPrice'),note=document.getElementById('priceHintNote'),usdRow=document.getElementById('usdRateRow'),usdWholesaleRow=document.getElementById('usdWholesaleHintRow'),usdWholesaleEl=document.getElementById('productWholesaleUsdHint'),usdHint=document.getElementById('usdHintValue');
@@ -1520,7 +1561,10 @@ function updatePriceHints(){
   usdRow?.classList.toggle('show',usdMode&&isRUB);
   usdWholesaleRow?.classList.toggle('show',true);
   usdHint?.classList.toggle('show',usdMode&&isRUB);
-  const purchase=parseStrictNumber(purchaseEl.value),rate=parseStrictNumber(rateEl.value),usdRate=parseStrictNumber(usdRateEl.value),whMarkup=parseStrictNumber(wholesaleMarkupEl.value),retMarkup=parseStrictNumber(retailMarkupEl.value);
+  // Display-only example for the original sale price suggestions. Never persist it.
+  const exampleRate=isRUB&&!rateEl.value.trim();
+  const rate=exampleRate?0.0378:purchaseRate({rate:rateEl.value});
+  const purchase=parseStrictNumber(purchaseEl.value),usdRate=parseStrictNumber(usdRateEl.value),whMarkup=parseStrictNumber(wholesaleMarkupEl.value),retMarkup=parseStrictNumber(retailMarkupEl.value);
   let wholesaleBYNHint=null,retailHint=null,wholesaleUSDHint=null;
   if(purchase!==null&&purchase>=0&&whMarkup!==null&&whMarkup>=0&&retMarkup!==null&&retMarkup>=0&&(!isRUB||(rate!==null&&rate>0))){
     const baseBYN=isRUB?purchase*rate:purchase;
@@ -1538,7 +1582,11 @@ function updatePriceHints(){
     const usdText=wholesaleUSDHint===null?null:formatHintNumber(wholesaleUSDHint,3);
     if(usdWholesaleEl){usdWholesaleEl.placeholder=usdText||'0,000';usdWholesaleEl.dataset.calculated=usdText||'';}
     if(usdHint)usdHint.textContent=usdText?`Формула USD: закупка RUB ÷ курс RUB/USD + наценка опт.`:'Оптовая подсказка в USD появится после заполнения закупочной цены, курса RUB/USD и наценки.';
-    if(note)note.textContent=retailHint===null?'Розничная подсказка в BYN рассчитывается по старой схеме через курс RUB → BYN.':'Розничная подсказка: '+retailHint+' BYN. Опт USD сохранится по расчёту, если вы не введёте свою цену. Цены BYN вводятся отдельно.';
+    if(note){
+      if(exampleRate)note.textContent='Подсказки цен в BYN рассчитаны для примера по курсу 0,0378. Для себестоимости введите свой курс.';
+      else if(retailHint===null)note.textContent='Для подсказок в BYN заполните закупочную цену, курс и наценки.';
+      else note.textContent='Подсказка для розницы — '+retailHint+' BYN. Опт USD сохранится по расчёту, если вы не введёте свою цену. Цены BYN вводятся отдельно.';
+    }
   }else{
     if(note){
       if(wholesaleBYNHint===null)note.textContent='Серые числа ниже — только подсказка. Заполните закупочную цену, курс и проценты.';
@@ -1549,7 +1597,7 @@ function updatePriceHints(){
   }
 }
 
-function productFormSnapshot(){return JSON.stringify({name:document.getElementById('productName').value,sku:document.getElementById('productSku').value,subcategory:document.getElementById('productSubcategory').value,category:document.getElementById('productCategory').value,minStock:document.getElementById('productMinStock').value,purchasePrice:document.getElementById('productPurchasePrice').value,purchaseCurrency:document.getElementById('productPurchaseCurrency').value,wholesalePrice:document.getElementById('productWholesalePrice').value,wholesaleUsd:document.getElementById('productWholesaleUsdHint').value,usdCalculated:document.getElementById('productWholesaleUsdHint').dataset.calculated,retailPrice:document.getElementById('productRetailPrice').value,zone:document.getElementById('productZone').value,shelf:document.getElementById('productShelf').value,locationNote:document.getElementById('productLocationNote').value,note:document.getElementById('productNote').value,photo:productDraftPhoto,variants:[...document.querySelectorAll('.variant-edit-row')].map(r=>({id:r.dataset.id,barcode:r.querySelector('.ve-code')?.value?.trim()||'',color:r.querySelector('.ve-color').value,qty:r.querySelector('.ve-qty').value}))})}
+function productFormSnapshot(){return JSON.stringify({priceHints:['productExchangeRate','productUsdRate','productWholesaleMarkup','productRetailMarkup'].map(id=>document.getElementById(id).value),name:document.getElementById('productName').value,sku:document.getElementById('productSku').value,subcategory:document.getElementById('productSubcategory').value,category:document.getElementById('productCategory').value,minStock:document.getElementById('productMinStock').value,purchasePrice:document.getElementById('productPurchasePrice').value,purchaseCurrency:document.getElementById('productPurchaseCurrency').value,wholesalePrice:document.getElementById('productWholesalePrice').value,wholesaleUsd:document.getElementById('productWholesaleUsdHint').value,usdCalculated:document.getElementById('productWholesaleUsdHint').dataset.calculated,retailPrice:document.getElementById('productRetailPrice').value,zone:document.getElementById('productZone').value,shelf:document.getElementById('productShelf').value,locationNote:document.getElementById('productLocationNote').value,note:document.getElementById('productNote').value,photo:productDraftPhoto,variants:[...document.querySelectorAll('.variant-edit-row')].map(r=>({id:r.dataset.id,barcode:r.querySelector('.ve-code')?.value?.trim()||'',color:r.querySelector('.ve-color').value,qty:r.querySelector('.ve-qty').value}))})}
 function openProductModal(id=null){if(!canChangePhotos())return;resetPhotoWork();previousTouched=new Set();editingProductId=id;const p=id?productById(id):null;productDraftPhoto=p?.photo||'';document.getElementById('productModalTitle').textContent=p?'Изменить товар':'Новый товар';document.getElementById('productName').value=p?.name||'';document.getElementById('productSku').value=p?.sku||'';document.getElementById('productCategory').value=p?.category||'';document.getElementById('productSubcategory').value=p?.subcategory||'';refreshSubcategorySuggestions();document.getElementById('productMinStock').value=p?.minStock??5;document.getElementById('productPurchasePrice').value=p?.purchasePrice?String(p.purchasePrice).replace('.',','):'';document.getElementById('productPurchaseCurrency').value=p?.purchaseCurrency||'RUB';document.getElementById('productWholesalePrice').value=p?.wholesalePrice?String(p.wholesalePrice).replace('.',','):'';document.getElementById('productRetailPrice').value=p?.retailPrice?String(p.retailPrice).replace('.',','):'';document.getElementById('productZone').value=p?.zone||'';document.getElementById('productShelf').value=p?.shelf||'';document.getElementById('productLocationNote').value=p?.locationNote||'';document.getElementById('productNote').value=p?.note||'';document.getElementById('productPhoto').value='';document.getElementById('productWholesaleUsdHint').value=p?.wholesaleUsd!=null?String(p.wholesaleUsd).replace('.',','):'';loadPriceHintSettings();updatePriceHints();updatePhotoPreview();renderVariantEditor(p?.variants||[]);renderPreviousHints();updatePhotoControls();productModalSnapshot=productFormSnapshot();document.getElementById('productModal').classList.add('show');document.getElementById('productModal').setAttribute('aria-hidden','false')}
 function closeProductModal(force=false){if(productSaving&&!force)return false;const modal=document.getElementById('productModal');if(!modal.classList.contains('show'))return true;if(!force&&(photoBusy||photoResult||productModalSnapshot!==null&&productFormSnapshot()!==productModalSnapshot)&&!confirm(photoBusy?'Закрыть карточку и отказаться от результата обработки? Уже отправленный запрос может быть платным.':'Закрыть карточку товара без сохранения изменений?'))return false;resetPhotoWork();productDraftPhoto='';updatePhotoPreview();modal.classList.remove('show');modal.setAttribute('aria-hidden','true');productModalSnapshot=null;return true}
 function updatePhotoPreview(){document.getElementById('removeProductPhoto').hidden=!productDraftPhoto;document.getElementById('productPhotoPreview').innerHTML=productDraftPhoto?`<img src="${productDraftPhoto}" alt="">`:'Фото'}
@@ -1583,14 +1631,18 @@ async function saveProductFormOnce(){
   const usdInput=document.getElementById('productWholesaleUsdHint');
   const product=normalizeProduct({lastReceipt:old?.lastReceipt,id:editingProductId||uid(),name,sku,category,subcategory:document.getElementById('productSubcategory').value.trim(),minStock:minStock,purchasePrice:document.getElementById('productPurchasePrice').value,purchaseCurrency:document.getElementById('productPurchaseCurrency').value,wholesalePrice:document.getElementById('productWholesalePrice').value,wholesaleUsd:usdInput.value.trim()||usdInput.dataset.calculated||null,retailPrice:document.getElementById('productRetailPrice').value,zone:document.getElementById('productZone').value.trim(),shelf:document.getElementById('productShelf').value.trim(),locationNote:document.getElementById('productLocationNote').value.trim(),note:document.getElementById('productNote').value.trim(),photo:productDraftPhoto,...(old&&productDraftPhoto===old.photo?{cloudPhotoPath:old.cloudPhotoPath,photoFingerprint:old.photoFingerprint,localPhotoKey:old.localPhotoKey}:{}),createdAt:old?.createdAt||new Date().toISOString(),variants});
   const sameCost=old&&old.purchaseCurrency===product.purchaseCurrency&&old.purchasePrice===product.purchasePrice;
-  const rate=parseNum(document.getElementById('productExchangeRate').value);
-  const unitCost=sameCost&&old.unitCostBYN?old.unitCostBYN:product.purchasePrice*(product.purchaseCurrency==='RUB'?rate:1);
-  if(unitCost>0&&Number.isFinite(unitCost))product.unitCostBYN=unitCost;
+  const rateInput=document.getElementById('productExchangeRate');
+  const rate=rateInput.disabled?purchaseRate():purchaseRate({rate:rateInput.value});
+  if(!rateInput.disabled&&rateInput.value.trim()&&!rate){alert('Введите положительный курс RUB → BYN.');return}
+  const basis=(sameCost&&savedCost(old))||purchaseCost(product,rate);
+  if(basis)Object.assign(product,basis);
   const beforeWarehouse=JSON.stringify(warehouse),beforeMovements=JSON.stringify(movements),oldPhoto=old?.photo||'',wasExternal=externalProductPhotoIds.has(product.id),needsPhotoWrite=!!product.photo&&(!wasExternal||product.photo!==oldPhoto||!!old?.localPhotoKey),needsPhotoDelete=!product.photo&&wasExternal,photoStorageChanged=needsPhotoWrite||needsPhotoDelete;
   if(photoStorageChanged){try{await productPhotoDbSet(product.id,product.photo);if(product.photo)externalProductPhotoIds.add(product.id);else externalProductPhotoIds.delete(product.id)}catch(e){console.error('Product photo storage error',e);alert(product.photo?'Не удалось сохранить фото товара во внутреннее хранилище Safari. Попробуйте выбрать фото ещё раз.':'Не удалось удалить фото товара из внутреннего хранилища Safari.');return}}
   if(old){warehouse=warehouse.map(p=>p.id===old.id?product:p);const oldIds=new Set(old.variants.map(v=>v.id));for(const v of product.variants)if(!oldIds.has(v.id)&&v.qty)addMovement({type:'in',productId:product.id,variantId:v.id,qty:v.qty,note:'Начальный остаток нового варианта'})}
   else{warehouse.unshift(product);for(const v of product.variants)if(v.qty)addMovement({type:'in',productId:product.id,variantId:v.id,qty:v.qty,note:'Начальный остаток'})}
+  fillMissingCosts(warehouse,rate);
   if(!persistCoreState()){warehouse=JSON.parse(beforeWarehouse);movements=JSON.parse(beforeMovements);if(photoStorageChanged)await restoreProductPhotoStorage(product.id,oldPhoto,wasExternal);persistCoreState();alert('Не удалось сохранить товар. Память Safari заполнена или недоступна. Изменения отменены.');return}
+  savePriceHintSettings(rate);
   queueProductPhotoDelete(old,product);if(!old)rememberProduct(product);pruneProductPhotoCopies().catch(e=>console.warn('Product photo cleanup pending',e));productModalSnapshot=null;closeProductModal(true);renderActiveWarehouseTab();toast(old?'Товар обновлён':'Товар добавлен')
 }
 function openStockModal(id){const p=productById(id);if(!p)return;stockProductId=id;stockOperation='in';document.querySelectorAll('.stock-op').forEach(b=>b.classList.toggle('active',b.dataset.op==='in'));document.getElementById('stockProductName').textContent=p.name;document.getElementById('stockProductSku').textContent=p.sku;document.getElementById('stockNote').value='';window.JaanReports?.resetReceipt(p);renderStockBatch();document.getElementById('stockModal').classList.add('show');document.getElementById('stockModal').setAttribute('aria-hidden','false')}
@@ -1663,6 +1715,7 @@ async function importWarehouseBackup(file){
       throw new Error('photo storage');
     }
     const oldExpenses=readExpenses();
+    fillMissingCosts(nextWarehouse,purchaseRate(data.priceHints??storedPriceHints()));
     history=nextHistory;warehouse=nextWarehouse;movements=nextMovements;customers=nextCustomers;
     items=items.map(i=>i.productId||i.variantId?{...i,productId:'',variantId:'',sku:'',color:''}:i);
     draftSourceInvoiceId='';draftSourceStockPosted=false;currentCustomerId='';
@@ -1735,7 +1788,7 @@ async function cloudUploadPhoto(kind,entity){
 async function cloudDownloadPhoto(path){const encrypted=path.endsWith('.jenc'),bucket=encrypted?'jaan-vault-photos':'jaan-photos',r=await cloudApi(`/storage/v1/object/authenticated/${bucket}/${cloudPathUrl(path)}`);if(encrypted)return safePhoto(await JaanVault.openPhoto(cloudUser().id,path,await r.json()));const blob=await r.blob();return new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(safePhoto(fr.result));fr.onerror=()=>reject(Error('photo read failed'));fr.readAsDataURL(blob)})}
 async function cloudBuildState(){
   const snapshot=JSON.parse(JSON.stringify({warehouse,movements,history,customers,expenses:readExpenses()}));
-  let priceHints=null;try{priceHints=JSON.parse(localStorage.getItem(PRICE_HINT_KEY)||'null')}catch{}
+  const priceHints=storedPriceHints();
   for(const [kind,list,current] of [['products',snapshot.warehouse,warehouse],['customers',snapshot.customers,customers]]){
     for(const entity of list){await cloudUploadPhoto(kind,entity);const live=current.find(x=>x.id===entity.id);if(live&&live.photo===entity.photo){live.cloudPhotoPath=entity.cloudPhotoPath;live.photoFingerprint=entity.photoFingerprint}}
   }
@@ -1752,6 +1805,8 @@ async function cloudApplyState(state,revision,expectedSeq=cloudChangeSeq){
   check();
   if(draftSourceInvoiceId){const local=history.find(x=>x.id===draftSourceInvoiceId),remote=state.history.find(x=>x.id===draftSourceInvoiceId);if(local&&(!remote||JSON.stringify(local)!==JSON.stringify(remote)))throw new Error('Редактируемая накладная изменилась в облаке. Сохраните или очистите текущий черновик перед загрузкой.')}
   const normalized=normalizeLinkedState(state.warehouse,state.history,state.movements,items,state.customers);
+  // Use the remote rate, never this device's previous settings.
+  fillMissingCosts(normalized.warehouse,purchaseRate(state.priceHints??null));
   for(const [list,current] of [[normalized.warehouse,warehouse],[normalized.customers,customers]]){
     const oldById=new Map(current.map(x=>[x.id,x]));
     for(const entity of list){
@@ -1768,7 +1823,7 @@ async function cloudApplyState(state,revision,expectedSeq=cloudChangeSeq){
   }
   check();
   const before={warehouse,history,movements,customers,items,currentCustomerId,products:new Set(externalProductPhotoIds),clients:new Set(externalCustomerPhotoIds),revision:cloudRevision,dirty:cloudDirty};
-  const keys=[HISTORY_KEY,WAREHOUSE_KEY,MOVEMENTS_KEY,CUSTOMERS_KEY,STORAGE_KEY,NAME_KEY,COMMENT_KEY,DRAFT_SOURCE_KEY,DRAFT_SOURCE_STOCK_KEY,DRAFT_CUSTOMER_KEY,PRICE_HINT_KEY,EXPENSE_KEY,CLOUD_REVISION_KEY,CLOUD_OWNER_KEY,CLOUD_DIRTY_KEY];
+  const keys=[HISTORY_KEY,WAREHOUSE_KEY,MOVEMENTS_KEY,CUSTOMERS_KEY,STORAGE_KEY,NAME_KEY,COMMENT_KEY,DRAFT_SOURCE_KEY,DRAFT_SOURCE_STOCK_KEY,DRAFT_CUSTOMER_KEY,PRICE_HINT_KEY,PRICE_HINT_KEY_LEGACY,EXPENSE_KEY,CLOUD_REVISION_KEY,CLOUD_OWNER_KEY,CLOUD_DIRTY_KEY];
   const stored=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
   cloudApplying=true;
   try{
@@ -1778,6 +1833,7 @@ async function cloudApplyState(state,revision,expectedSeq=cloudChangeSeq){
     const validProducts=new Set(warehouse.map(p=>p.id));items=items.map(i=>i.productId&&!validProducts.has(i.productId)?{...i,productId:'',variantId:'',sku:'',color:''}:i);
     if(currentCustomerId&&!customers.some(c=>c.id===currentCustomerId))currentCustomerId='';
     replaceExpenses(state.expenses??[]);
+    localStorage.removeItem(PRICE_HINT_KEY_LEGACY);
     if(state.priceHints)localStorage.setItem(PRICE_HINT_KEY,JSON.stringify(state.priceHints));else localStorage.removeItem(PRICE_HINT_KEY);
     if(!persistCoreAndDraftState())throw new Error('Не удалось сохранить облачные данные в Safari');
     cloudRememberRevision(revision);cloudSetDirty(false);cloudConflictState=null;
@@ -1838,7 +1894,7 @@ cloudPollTimer=setInterval(()=>{if(cloudDirty&&!cloudConflictState)cloudPushLoca
 // Warehouse events
 document.getElementById('exportBackupBtn').addEventListener('click',exportWarehouseBackup);document.getElementById('importBackupBtn').addEventListener('click',()=>document.getElementById('importBackupFile').click());document.getElementById('importBackupFile').addEventListener('change',e=>{const f=e.target.files?.[0];if(f)importWarehouseBackup(f);e.target.value='' });
 document.getElementById('warehouseBtn').addEventListener('click',openWarehouse);document.getElementById('closeWarehouse').addEventListener('click',closeWarehouse);document.getElementById('warehouseModal').addEventListener('click',e=>{if(e.target===document.getElementById('warehouseModal'))closeWarehouse()});document.querySelectorAll('.warehouse-tab').forEach(b=>b.addEventListener('click',()=>switchWarehouseTab(b.dataset.wtab)));document.getElementById('warehouseSearch').addEventListener('input',renderWarehouse);document.getElementById('movementSearch').addEventListener('input',renderMovements);document.getElementById('categoryChips').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(b){warehouseCategory=b.dataset.cat;renderWarehouse()}});document.getElementById('addProductBtn').addEventListener('click',()=>openProductModal());document.getElementById('warehouseList').addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(!b)return;const id=b.dataset.id;if(b.classList.contains('edit-product'))openProductModal(id);if(b.classList.contains('stock-product'))openStockModal(id);if(b.classList.contains('delete-product')){const p=productById(id);if(!p)return;const hasHistory=history.some(inv=>(inv.stockLines||[]).some(l=>l.productId===id));if(hasHistory){alert('Этот товар уже участвовал в накладных. Чтобы не ломать историю движений, удаление заблокировано. Можно оставить остаток 0 и переименовать карточку.');return}if(confirm(`Удалить товар «${p.name}»? История его движений по складу тоже будет удалена.`)){const bw=JSON.stringify(warehouse),bm=JSON.stringify(movements);warehouse=warehouse.filter(x=>x.id!==id);movements=movements.filter(m=>m.productId!==id);if(!persistCoreState()){warehouse=JSON.parse(bw);movements=JSON.parse(bm);persistCoreState();alert('Не удалось удалить товар. Изменения отменены.');return}externalProductPhotoIds.delete(id);productPhotoDbSet(id,'').catch(e=>console.warn('Product photo cleanup failed',e));renderActiveWarehouseTab()}}});
-document.getElementById('closeProduct').addEventListener('click',()=>closeProductModal());document.getElementById('cancelProduct').addEventListener('click',()=>closeProductModal());document.getElementById('productModal').addEventListener('click',e=>{if(e.target===document.getElementById('productModal'))closeProductModal()});document.getElementById('addVariantBtn').addEventListener('click',()=>{const box=document.getElementById('variantEditor');box.insertAdjacentHTML('beforeend',`<div class="variant-edit-row" data-id="${uid()}"><input class="ve-color" placeholder="Цвет, например красный"><input class="ve-qty" type="number" min="0" inputmode="numeric" placeholder="0" value="0"><button class="danger ve-delete">×</button><input class="ve-code" aria-label="Штрихкод варианта" placeholder="Штрихкод (необязательно)" autocapitalize="off"><button type="button" class="ve-read" aria-label="Сканировать штрихкод">▥</button></div>`)});document.getElementById('variantEditor').addEventListener('click',e=>{if(e.target.classList.contains('ve-delete')){const row=e.target.closest('.variant-edit-row'),old=editingProductId?variantById(productById(editingProductId),row.dataset.id):null;if(old&&(old.qty>0||movements.some(m=>m.productId===editingProductId&&m.variantId===old.id))){alert('Этот вариант нельзя удалить: у него есть остаток или история. Остаток меняется через «Приход / остаток».');return}const rows=document.querySelectorAll('.variant-edit-row');if(rows.length<=1){alert('У товара должен остаться хотя бы один вариант.');return}row.remove()}});document.getElementById('saveProduct').addEventListener('click',saveProductForm);['productPurchasePrice','productPurchaseCurrency','productExchangeRate','productUsdRate','productWholesaleMarkup','productRetailMarkup'].forEach(id=>{const node=document.getElementById(id);node?.addEventListener('input',()=>{savePriceHintSettings();updatePriceHints()});node?.addEventListener('change',()=>{savePriceHintSettings();updatePriceHints()})});document.getElementById('productPhoto').addEventListener('change',async e=>{const f=e.target.files?.[0];if(f)await loadProductPhoto(f)});
+document.getElementById('closeProduct').addEventListener('click',()=>closeProductModal());document.getElementById('cancelProduct').addEventListener('click',()=>closeProductModal());document.getElementById('productModal').addEventListener('click',e=>{if(e.target===document.getElementById('productModal'))closeProductModal()});document.getElementById('addVariantBtn').addEventListener('click',()=>{const box=document.getElementById('variantEditor');box.insertAdjacentHTML('beforeend',`<div class="variant-edit-row" data-id="${uid()}"><input class="ve-color" placeholder="Цвет, например красный"><input class="ve-qty" type="number" min="0" inputmode="numeric" placeholder="0" value="0"><button class="danger ve-delete">×</button><input class="ve-code" aria-label="Штрихкод варианта" placeholder="Штрихкод (необязательно)" autocapitalize="off"><button type="button" class="ve-read" aria-label="Сканировать штрихкод">▥</button></div>`)});document.getElementById('variantEditor').addEventListener('click',e=>{if(e.target.classList.contains('ve-delete')){const row=e.target.closest('.variant-edit-row'),old=editingProductId?variantById(productById(editingProductId),row.dataset.id):null;if(old&&(old.qty>0||movements.some(m=>m.productId===editingProductId&&m.variantId===old.id))){alert('Этот вариант нельзя удалить: у него есть остаток или история. Остаток меняется через «Приход / остаток».');return}const rows=document.querySelectorAll('.variant-edit-row');if(rows.length<=1){alert('У товара должен остаться хотя бы один вариант.');return}row.remove()}});document.getElementById('saveProduct').addEventListener('click',saveProductForm);['productPurchasePrice','productPurchaseCurrency','productExchangeRate','productUsdRate','productWholesaleMarkup','productRetailMarkup'].forEach(id=>{const node=document.getElementById(id);node?.addEventListener('input',updatePriceHints);node?.addEventListener('change',updatePriceHints)});document.getElementById('productPhoto').addEventListener('change',async e=>{const f=e.target.files?.[0];if(f)await loadProductPhoto(f)});
 document.getElementById('closeStock').addEventListener('click',closeStockModal);document.getElementById('cancelStock').addEventListener('click',closeStockModal);document.getElementById('stockModal').addEventListener('click',e=>{if(e.target===document.getElementById('stockModal'))closeStockModal()});document.querySelectorAll('.stock-op').forEach(b=>b.addEventListener('click',()=>{stockOperation=b.dataset.op;document.querySelectorAll('.stock-op').forEach(x=>x.classList.toggle('active',x===b));renderStockBatch()}));document.getElementById('applyStock').addEventListener('click',applyStockChange);
 document.getElementById('pickStockBtn').addEventListener('click',openPicker);document.getElementById('closePicker').addEventListener('click',closePicker);document.getElementById('pickerModal').addEventListener('click',e=>{if(e.target===document.getElementById('pickerModal'))closePicker()});document.getElementById('pickerSearch').addEventListener('input',renderPicker);document.getElementById('pickerCategoryChips').addEventListener('click',e=>{const b=e.target.closest('[data-pcat]');if(b){pickerCategory=b.dataset.pcat;pickerSubcategory='';renderPicker()}});document.getElementById('pickerList').addEventListener('click',e=>{const b=e.target.closest('.pick-product');if(b)openPickerQty(b.dataset.id)});document.getElementById('closePickerQty').addEventListener('click',closePickerQty);document.getElementById('cancelPickerQty').addEventListener('click',closePickerQty);document.getElementById('pickerQtyModal').addEventListener('click',e=>{if(e.target===document.getElementById('pickerQtyModal'))closePickerQty()});document.getElementById('confirmPickerQty').addEventListener('click',confirmPicker);
 
