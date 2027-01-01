@@ -100,13 +100,17 @@
       const gross=totalOf(inv.items);
       sales+=amount;count++;
       add(clients,inv.customer||'Без имени',amount);
-      let allocated=0;
+      // Round the cumulative share. Rounding each row independently can
+      // allocate more than the entire payment before the last item.
+      let allocated=0,runningGross=0;
       if(!inv.items.length&&amount)unknown++;
       inv.items.forEach((line,i)=>{
         const qty=parseNum(line.qty),entry=inv.costs?.[i],unit=entry?.unit;
         units+=qty;
-        const revenue=i===inv.items.length-1?amount-allocated:(gross?Math.round(amount*qty*parseNum(line.price)/gross):0);
-        allocated+=revenue;
+        runningGross+=qty*parseNum(line.price);
+        const cumulative=i===inv.items.length-1?amount:(gross?Math.round(amount*(runningGross/gross)):0);
+        const revenue=cumulative-allocated;
+        allocated=cumulative;
         add(groups,entry?.category||'Без категории',revenue);
         if(!Number.isFinite(unit)||unit<=0){unknown++;return}
         if(entry.estimated)estimated++;
@@ -204,10 +208,10 @@
     const {amount,note}=valuation();
     const sold=new Map(),last=new Map();
     const since=new Date();since.setDate(since.getDate()-29);
-    const start=localDay(since);
+    const start=localDay(since),today=localDay(new Date());
     for(const inv of history){
       const day=invDate(inv);
-      if(!day)continue;
+      if(!day||localDay(day)>today)continue;
       for(const line of inv.items||[]){
         if(!line.productId)continue;
         if(!last.has(line.productId)||day>last.get(line.productId))last.set(line.productId,day);
@@ -219,7 +223,8 @@
       const qty=productTotal(p);
       if(!qty)continue;
       const date=last.get(p.id)||new Date(p.createdAt);
-      const age=Math.floor((Date.now()-date)/86400000);
+      // Count calendar days, regardless of the time of sale and DST.
+      const age=Math.round((Date.parse(today)-Date.parse(localDay(date)))/86400000);
       if(age>=30)slow.push({p,n:age});
       if(sold.get(p.id))supply.push({p,n:Math.floor(qty*30/sold.get(p.id))});
     }
@@ -322,7 +327,7 @@
   expense.querySelector('form').onsubmit=e=>{
     e.preventDefault();
     const name=$('expenseName').value.trim(),date=$('expenseDate').value,value=parseStrictNumber($('expenseValue').value);
-    if(!name||!value||value<=0||Math.abs(cents(value)-value*100)>1e-6||date>localDay(new Date()))return alert('Проверьте название, дату и сумму до копеек.');
+    if(!name||!(value>0)||!Number.isSafeInteger(cents(value))||Math.abs(cents(value)-value*100)>1e-6||!validSaleDay(date)||date>localDay(new Date()))return alert('Проверьте название, дату и сумму до копеек.');
     if(write([{id:uid(),date,name,amount:cents(value)},...readExpenses()]))expense.close();
   };
   $('expenseList').onclick=e=>{

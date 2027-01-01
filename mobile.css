@@ -23,11 +23,11 @@
 .app .headers{display:none}
 .app .packing-summary{text-align:left}
 .app #addBtn{font-size:15px;min-height:44px;background:var(--tint);color:var(--link);padding:11px}
-.app .row{grid-template-columns:minmax(0,1.8fr) minmax(0,.84fr) minmax(0,1fr);gap:7px;padding:12px 0 6px}
+.app .row{grid-template-columns:minmax(0,1.8fr) minmax(0,.84fr) minmax(0,1fr);gap:7px;padding:6px 0 4px}
 .app .row input{padding:11px 8px;font-size:16px}
 .line-meta{display:flex;grid-column:1/-1;align-items:center;gap:7px}
 .line-meta .sum{margin:0;flex:1;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
-.line-meta button,.ve-read{color:var(--accent);font-size:20px;line-height:1;background:var(--tint);border-radius:10px;width:40px;height:36px;padding:0}
+.line-meta button{color:var(--accent);font-size:20px;line-height:1;background:var(--tint);border-radius:10px;width:44px;height:44px;padding:0}
 .line-photo.product-photo{width:38px;height:38px}
 /* Keep the frame itself stationary even while iOS presents a document.
    Each page owns its scroll position. The nav is a sibling of the scrollers,
@@ -128,15 +128,30 @@ input,select,button{font-family:inherit}
 .variant-edit-row .ve-read{font-size:22px;padding:4px;width:100%;height:100%}
 .stock-tools{display:grid;gap:9px;margin:0 0 12px}
 .stock-tools .j-inline>button{flex:1;color:var(--link)}
-#warehouseList .product-actions{grid-template-columns:42px minmax(0,1.35fr) minmax(0,1fr) 40px;gap:5px}
+#warehouseList .product-actions{grid-template-columns:44px minmax(0,1.35fr) minmax(0,1fr) 44px;gap:5px}
 #warehouseList .product-actions button{padding-inline:3px;min-width:0}
 #warehouseList .label-product{font-size:20px;color:var(--link)}
 #warehouseList[data-view=short] .product-card:not(.expanded) :is(.variants,.location,.product-prices>div+div,.wholesale-usd){display:none}
-#warehouseList .product-head{cursor:pointer}
+#warehouseList .product-card{min-width:0;overflow-wrap:anywhere}
+.product-toggle,.gallery-price{display:none}
+#warehouseList[data-view=short] .product-head{cursor:pointer}
+#warehouseList[data-view=short] .product-toggle{
+  display:block;position:absolute;inset:0;width:100%;height:100%;
+  background:transparent;padding:0;border-radius:6px;color:var(--link)
+}
+.product-toggle:active{transform:none}
+.product-toggle:after{
+  content:"";position:absolute;right:3px;top:50%;width:7px;height:7px;
+  border-bottom:2px solid currentColor;border-right:2px solid currentColor;
+  transform:translateY(-70%) rotate(45deg)
+}
+.product-toggle[aria-expanded=true]:after{transform:translateY(-20%) rotate(225deg)}
+@media(prefers-reduced-motion:no-preference){.product-toggle:after{transition:transform .16s ease-out}}
 #warehouseList[data-view=short] .product-card{padding:10px}
 #warehouseList[data-view=short] .product-photo{width:48px;height:48px}
-#warehouseList[data-view=short] .product-head{grid-template-columns:48px minmax(0,1fr) auto;gap:9px}
-#warehouseList[data-view=short] .product-name{font-size:15px}
+#warehouseList[data-view=short] .product-head{display:grid;grid-template-columns:48px minmax(0,1fr) fit-content(45%);gap:9px}
+#warehouseList[data-view=short] .product-stock-wrap{max-width:none}
+#warehouseList[data-view=short] .product-name{position:relative;display:flex;align-items:center;font-size:15px;min-height:44px;padding-right:20px}
 #warehouseList[data-view=grid]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,45%),1fr));gap:9px}
 #warehouseList[data-view=grid] .product-card{padding:10px}
 #warehouseList[data-view=grid] .product-head{display:block}
@@ -173,7 +188,16 @@ input,select,button{font-family:inherit}
   .app .top-actions .icon-btn{height:34px;width:34px}
   .j-pair button,.j-tabs button{font-size:12px}
   .quick-product #pickStockBtn{font-size:13px}
-  #warehouseList .product-actions button:not(.label-product){font-size:11px}
+  #warehouseList:not([data-view=grid]) .product-head{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px}
+  #warehouseList:not([data-view=grid]) .product-photo{width:48px;height:48px}
+  #warehouseList .product-stock-wrap{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:6px;max-width:none}
+  #warehouseList .product-prices{margin:0;min-width:0}
+  #warehouseList .product-actions{grid-template-columns:44px minmax(0,1.15fr) minmax(0,1fr) 44px}
+  #warehouseList .product-actions button{padding-block:6px}
+  .stock-tools .j-pair select{padding-inline:6px;font-size:14px}
+}
+@media screen and (min-height:501px){
+  #saleScroll{scroll-padding-bottom:calc(var(--dock-h) + 115px)}
 }
 @media(max-height:500px){
   #saleDock{position:static;transform:none;padding:10px 0}
@@ -189,14 +213,26 @@ input,select,button{font-family:inherit}
 }
 @media print{#saleDock,#mobileNav,.j-dialog{display:none!important}}
 html.j-dark{color-scheme:dark;--text:#eef3fb;--bg:#101926;--muted:#b3c2d5;--line:#35445a;--card:#1c293c;--raised:#1c293c;--tint:#263b57;--link:#9fcbff;--accent:#a9cfff;background:var(--bg)}
+html.j-dark body{color-scheme:dark}
 .j-dark body,.j-dark .sheet,.j-dark .app{background:var(--bg);color:var(--text)}
 .j-dark :is(.product-card,.history-card,.customer-card,.stat-card,.row,.secondary,.inline-suggestions,.stat-value,.icon-btn,.category-chip,.warehouse-tab,.picker-card,.movement-card,.suggestion-btn,.variant-edit-row,.multi-variant-row,.customer-stats-head,.finance-card,.period-chip,.customer-history-row,.sort-controls,textarea,select,input:not([type=checkbox])){background:var(--raised);color:var(--text);border-color:var(--line)}
-.j-dark :is(.warehouse-tab,.category-chip,.period-chip).active{background:#2860a2;color:white}
+.j-dark :is(.warehouse-tab,.category-chip,.period-chip,.stock-op).active{background:#2860a2;color:white}
 .j-dark :is(.product-name,.product-prices b,.customer-card-name,.customer-stats-name,.history-name,.sheet-title,.title,.history-total,.customer-name,.product-stock,.stat-value){color:var(--text)}
 .j-dark .packed .row{background:#193e37}
 .j-dark .primary{background:#205695;color:white}
-.j-dark .low{color:#ffa0a0}
-.j-dark #pickerSubcategory{background:var(--raised)!important;color:var(--text)}
+.j-dark :is(.danger,.low,.movement-qty.minus){--danger:#ffa0a0;color:var(--danger)}
+/* iOS can paint a bright native menu over a dark select background. */
+html.j-dark select:not([multiple]):not([size]),
+html.j-dark :is(#warehouseSubcategory,#pickerSubcategory,#customerSort,#customerPeriod){
+  -webkit-appearance:none;appearance:none;background-color:var(--raised);color:var(--text);
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-repeat:no-repeat;background-size:5px 5px;
+  background-position:right 15px center,right 10px center;padding-right:30px
+}
+html.j-dark .price-hint-panel input:disabled{background:var(--tint)}
+:where(button,select,input,textarea,summary):focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.field :is(select,input,textarea):focus-visible{outline:2px solid var(--link)}
+
 .j-dark .icon-btn svg,.j-dark #vaultLockBtn{color:var(--text)!important;stroke:currentColor}
 .j-dark #saleDock .icon-btn svg{color:inherit!important}
 .j-dark .catalog-page,.j-dark .catalog-page *{color:#111}
@@ -205,14 +241,14 @@ html.j-dark{color-scheme:dark;--text:#eef3fb;--bg:#101926;--muted:#b3c2d5;--line
 #warehouseList .product-actions .label-product{background:var(--tint);color:var(--link)}
 #warehouseModal .warehouse-sheet .sheet-head .sub{display:none}
 #warehouseModal .warehouse-toolbar{margin-bottom:8px}
-#warehouseList[data-view=grid] .product-card:after{content:attr(data-retail);display:block;font-weight:650;font-size:15px;margin-top:8px;color:var(--link)}
+#warehouseList[data-view=grid] .gallery-price{display:block;font-weight:650;font-size:15px;margin-top:8px;color:var(--link)}
 #clientsTab svg{width:24px}
 @media(min-width:370px){.app .title{font-size:24px}}
 .j-dark .j-pad button:disabled,.j-dialog button:disabled{opacity:.52}
 .j-dark .sheet .close{color:#d5e4ff;background:#344563}
-.line-meta{position:relative;min-height:36px}
-.line-meta .sum{padding-right:94px;overflow-wrap:anywhere}
-.line-meta button{position:absolute;right:47px}
+.line-meta{position:relative;min-height:44px}
+.line-meta .sum{padding-right:102px;overflow-wrap:anywhere}
+.line-meta button{position:absolute;right:51px}
 .line-meta button:last-child{right:0}
 .invoice-swipe.swipe-open .line-meta button{visibility:hidden}
 .invoice-swipe.swipe-open .line-meta .sum{padding-right:0}

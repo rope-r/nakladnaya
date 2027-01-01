@@ -1,44 +1,11 @@
 // Optional browser regression test. Run with Node and Playwright installed outside the PWA.
 'use strict';
 const assert=require('node:assert/strict');
-const path=require('node:path');
 const {test}=require('node:test');
-const {chromium,webkit}=require('playwright');
+const openTestApp=require('./browser.cjs');
 
 test('Restore purchase costs without repricing stock or historical invoices', async t=>{
-  const engine=process.env.JAAN_WEBKIT?webkit:chromium;
-  const browser=await engine.launch({executablePath:engine===chromium?process.env.JAAN_CHROMIUM:webkit.executablePath()});
-  t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
-  const errors=[];
-  page.on('pageerror',err=>errors.push(err.message));
-  // Isolated origin and vault. Intercept every request, including cloud sync.
-  const root=path.resolve(__dirname,'../..');
-  const origin='http://localhost:8761';
-  await page.route('**/*',route=>{
-    const url=new URL(route.request().url());
-    const file=path.join(root,url.pathname==='/'?'index.html':url.pathname);
-    if(url.origin!==origin||!file.startsWith(root+path.sep))return route.abort();
-    return route.fulfill({path:file});
-  });
-  const code='729581';
-  async function unlock(first){
-    if(first){
-      await page.goto(origin);
-      await page.fill('#newCode',code);
-      await page.fill('#repeatCode',code);
-      await page.click('#dialogSubmit');
-      await page.check('#recoveryAcknowledged');
-      await page.click('#dialogSubmit');
-    }else{
-      await page.reload();
-      for(const key of code+'=')await page.click(`[data-key="${key}"]`);
-    }
-    await page.waitForFunction(()=>document.querySelector('iframe')?.contentWindow?.jaanStartupReady);
-    const frame=page.frames().find(f=>f.url().endsWith('/app.html'));
-    await frame.evaluate(()=>jaanStartupReady);
-    return frame;
-  }
+  const {errors,unlock}=await openTestApp(t);
   let frame=await unlock(true);
   await frame.evaluate(async()=>{
     localStorage.setItem(PRICE_HINT_KEY_LEGACY,JSON.stringify({rate:'0,035',usdRate:'80'}));

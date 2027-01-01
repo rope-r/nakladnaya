@@ -80,7 +80,7 @@
   function add(p,v){
     const existing=items.filter(i=>i.productId===p.id&&i.variantId===v.id);
     if(existing.some(i=>!Number.isInteger(parseStrictNumber(i.qty))||parseNum(i.qty)<0))throw Error('Проверьте количество в накладной.');
-    if(existing.reduce((n,i)=>n+parseNum(i.qty),0)+1>availableQtyForVariant(p,v))throw Error('Недостаточно товара на складе.');
+    if(availableQtyForVariant(p,v)<1)throw Error('Недостаточно товара на складе.');
     const line=existing[0];
     if(line){line.qty=String(parseNum(line.qty)+1);line.packed=false}
     else{

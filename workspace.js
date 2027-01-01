@@ -218,6 +218,10 @@
       b.onclick=()=>{
         const input=row.querySelector('.qty'),n=parseStrictNumber(input.value||'0');
         if(n===null||n+step<0)return;
+        if(step>0&&item.productId&&item.variantId){
+          const p=productById(item.productId),v=variantById(p,item.variantId);
+          if(!v||availableQtyForVariant(p,v)<1)return toast('Недостаточно товара на складе.');
+        }
         input.value=String(Math.round((n+step)*1000)/1000).replace('.',',');
         input.dispatchEvent(new Event('input',{bubbles:true}));
         pulse(input);
@@ -235,7 +239,15 @@
   $('stockLabels').onclick=()=>JaanLabels.open();
   $('warehouseSearch').placeholder='Название, артикул, место или штрихкод';
   $('stockView').value=localStorage.getItem('jaan-stock-view')||'short';
-  const setView=()=>$('warehouseList').dataset.view=$('stockView').value;
+  function setView(){
+    const list=$('warehouseList');
+    if(!$('stockView').value)$('stockView').value='short';
+    list.dataset.view=$('stockView').value;
+    for(const card of list.querySelectorAll('.product-card.expanded')){
+      card.classList.remove('expanded');
+      card.querySelector('.product-toggle').setAttribute('aria-expanded','false');
+    }
+  }
   setView();
   $('stockView').onchange=()=>{setView();safeSet('jaan-stock-view',$('stockView').value)};
   $('stockFilter').onchange=renderWarehouse;
@@ -256,7 +268,9 @@
     const button=e.target.closest('.label-product');
     if(button)JaanLabels.open(button.dataset.id);
     const head=e.target.closest('.product-head');
-    if(head&&!e.target.closest('.has-photo'))head.closest('.product-card').classList.toggle('expanded');
+    if(!head||e.currentTarget.dataset.view!=='short'||e.target.closest('.has-photo'))return;
+    const expanded=head.closest('.product-card').classList.toggle('expanded');
+    head.querySelector('.product-toggle').setAttribute('aria-expanded',String(expanded));
   });
   $('variantEditor').addEventListener('click',e=>{
     if(e.target.matches('.ve-read')){
